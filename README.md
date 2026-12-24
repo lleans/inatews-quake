@@ -119,7 +119,7 @@ Limits as published on 2026-12-23. The day below has at least one page connected
 Cloudflare builds and deploys every push to `main` (Workers Builds, connected to the GitHub repository). Its settings
 are in the dashboard, under the Worker's Settings > Build:
 
-- Worker name `quake-api`, as in `wrangler.toml`; no root directory and no build command.
+- Worker name `inatews-quake`, as in `wrangler.toml`; no root directory and no build command.
 - Deploy command `./cloudflare.sh`, as its build machine has no Rust.
 - Preview builds off: a preview would be a second poller at BMKG.
 
