@@ -9,7 +9,7 @@ Workers, with one Durable Object that asks BMKG on behalf of everyone. The websi
 
 ## Endpoints
 
-Address: `https://inatews-api.lleans.dev`. Try them all at [`/docs`](https://inatews-api.lleans.dev/docs).
+Address: `https://api-quake.lleans.dev`. Try them all at [`/docs`](https://api-quake.lleans.dev/docs).
 
 | `GET` | Answer |
 |---|---|
@@ -26,11 +26,11 @@ Times are UTC, distances and depths km. `null` means BMKG has not published the 
 [`static/openapi.yaml`](static/openapi.yaml) describes every field.
 
 ```sh
-curl 'https://inatews-api.lleans.dev/v1/quakes?hours=24&minMag=5'
+curl 'https://api-quake.lleans.dev/v1/quakes?hours=24&minMag=5'
 ```
 
 ```js
-const live = new WebSocket('wss://inatews-api.lleans.dev/v1/live')
+const live = new WebSocket('wss://api-quake.lleans.dev/v1/live')
 live.onmessage = ({ data }) => console.log(JSON.parse(data)) // first "hello", then "quake" messages
 ```
 
@@ -124,6 +124,6 @@ are in the dashboard, under the Worker's Settings > Build:
 - Preview builds off: a preview would be a second poller at BMKG.
 
 No other Worker in the account may use the rate limit ids 72001 to 72003 in `wrangler.toml`. After a deployment, open
-`https://inatews-api.lleans.dev/v1/health`. `ok` turns true within seconds of the first request.
+`https://api-quake.lleans.dev/v1/health`. `ok` turns true within seconds of the first request.
 
 The first request starts the poller, and it keeps itself running from then on.

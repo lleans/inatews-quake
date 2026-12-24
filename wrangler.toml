@@ -3,7 +3,7 @@ main = "build/worker/shim.mjs"
 compatibility_date = "2026-12-01"
 # Cloudflare makes the DNS record and certificate itself. The website (lleans/inatews-web) has this address in
 # app/lib/api.ts and public/_headers.
-routes = [{ pattern = "inatews-api.lleans.dev", custom_domain = true }]
+routes = [{ pattern = "api-quake.lleans.dev", custom_domain = true }]
 
 [build]
 command = "worker-build --release"
@@ -39,5 +39,7 @@ simple = { limit = 60, period = 60 }
 [assets]
 directory = "./static"
 
-[observability.logs]
+# Workers Logs: every request, poll and error, in the dashboard under Observability.
+[observability]
 enabled = true
+head_sampling_rate = 1
