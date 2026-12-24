@@ -72,10 +72,10 @@ pub fn refused(why: &str) -> Result<Response> {
         .with_headers(headers(NO_STORE)?))
 }
 
-pub fn picture(png: Vec<u8>) -> Result<Response> {
+pub fn picture(png: &[u8]) -> Result<Response> {
     let headers = headers("public, max-age=300")?;
     headers.set("Content-Type", "image/png")?;
-    Ok(Response::from_bytes(png)?.with_headers(headers))
+    Ok(Response::from_bytes(png.to_vec())?.with_headers(headers))
 }
 
 pub fn elsewhere(address: &str) -> Result<Response> {

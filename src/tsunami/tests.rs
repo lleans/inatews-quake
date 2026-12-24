@@ -262,6 +262,24 @@ fn events_stay_after_they_leave_the_list_and_after_a_restart() {
 }
 
 #[test]
+fn the_messages_beside_one_come_nearest_first() {
+    let t = filled();
+    let near = |id: &str| -> Vec<String> { t.beside(id).into_iter().map(|m| m.wib_id).collect() };
+    let last = near("20251010132510");
+    assert!(last.len() == 5 && last.is_sorted_by(|a, b| a > b), "{last:?}");
+    assert_eq!(last.last().unwrap(), "20251010085144");
+    let first = near("20251010085144");
+    assert!(first.is_sorted() && first.len() == 5, "{first:?}");
+    let [later, earlier] = [&last[1], &last[3]];
+    assert_eq!(
+        near(&last[2])[..2],
+        [earlier.clone(), later.clone()],
+        "the earlier of two"
+    );
+    assert!(near("20200101000000").is_empty());
+}
+
+#[test]
 fn an_event_keeps_its_id_when_an_older_message_turns_up() {
     let mut t = Tsunamis::default();
     t.add(read(&one("20260815050954")), 1);

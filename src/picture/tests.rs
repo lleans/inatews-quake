@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::PlaceLang;
 use crate::time::parse_utc;
-use crate::water::tests::{FIRST, SECOND};
+use crate::water::tests::{CLOSE, FIRST, SECOND, WIDE, read};
 
 fn quake(lat: f64, lon: f64, place: &str) -> Quake {
     let time = parse_utc("2026-12-22T09:30:16.535Z").unwrap();
@@ -101,7 +101,8 @@ fn a_tsunami_with_the_sea_and_what_was_measured() {
         let wave = Wave {
             title: "Tsunami warning",
             number,
-            sea: maps.map(|(height, arrival, at)| Sea::read(height, arrival, &[at]).unwrap()),
+            sea: maps.map(|maps| read(maps).unwrap()),
+            arrival: maps.and_then(|(_, _, (lat, lon))| Arrival::of(lat, lon, 7.4)),
             gauges,
         };
         let png = draw(&flores, &[], &stations(), Some(&wave)).unwrap();
@@ -114,12 +115,11 @@ fn a_tsunami_with_the_sea_and_what_was_measured() {
 
 #[test]
 fn the_sea_is_drawn_where_it_is_and_the_lines_stay_out_of_it() {
-    let (height, arrival, at) = FIRST;
-    let sea = Sea::read(height, arrival, &[at]).unwrap();
+    let (sea, at) = (read(FIRST).unwrap(), FIRST.2);
     let map = Map::of_sea(&sea, at.0, at.1).unwrap();
     let mut on = Pixmap::new(WIDTH as u32, HEIGHT as u32).unwrap();
     on.fill(color(0x05_05_06, 1.0));
-    paint_sea(&mut on, &map, &sea);
+    paint_sea(&mut on, &map, &sea, None);
     let blue = |lat, lon| {
         let (x, y) = map.near(lat, lon);
         on.pixel(x as u32, y as u32).unwrap().blue()
@@ -134,6 +134,67 @@ fn the_sea_is_drawn_where_it_is_and_the_lines_stay_out_of_it() {
     let all_north = |s: &Station| (s.lat > at.0).then(|| s.clone());
     let north: Vec<Station> = stations().iter().filter_map(all_north).collect();
     assert!(stations_by_the_sea(&on, &map, quake, &north).len() >= 3);
+}
+
+/// BMKG's last map of 10 October 2025 is a close-up in which the sea runs into every edge.
+#[test]
+fn a_cut_off_map_never_ends_like_a_shore() {
+    let at = CLOSE.2;
+    for (name, around) in [("tsunami-close", Some(WIDE)), ("tsunami-close-alone", None)] {
+        let mut sea = read(CLOSE).unwrap();
+        sea.around = around.map(|maps| Box::new(read(maps).unwrap()));
+        let map = Map::of_sea(&sea, at.0, at.1).unwrap();
+        let mut on = Pixmap::new(WIDTH as u32, HEIGHT as u32).unwrap();
+        on.fill(color(0x05_05_06, 1.0));
+        paint_sea(&mut on, &map, &sea, None);
+        let blue = |x: u32, y: u32| i32::from(on.pixel(x, y).unwrap().blue());
+        let (x, y) = map.near(at.0, at.1 + 0.8); // open sea, and from there out over the picture's edge
+        assert!(blue(x as u32, y as u32) > 100);
+        for (dx, dy) in [(1, 0), (0, 1)] {
+            let line: Vec<i32> = (0..HEIGHT as u32)
+                .map(|n| (x as u32 + n * dx, y as u32 + n * dy))
+                .take_while(|&(x, y)| x < WIDTH as u32 && y < HEIGHT as u32)
+                .map(|(x, y)| blue(x, y))
+                .collect();
+            assert!(line.windows(2).all(|two| (two[1] - two[0]).abs() < 6), "{line:?}");
+        }
+        // five degrees east of the quake: only the wider map knows that sea
+        let (x, y) = map.near(8.0, 134.0);
+        if x < WIDTH && y > 0.0 {
+            assert_eq!(blue(x as u32, y as u32) > 60, around.is_some(), "{name}");
+        }
+        let wave = Wave {
+            title: "Warning ended",
+            number: Some("PD-4"),
+            sea: Some(sea),
+            arrival: Arrival::of(at.0, at.1, 7.4),
+            gauges: &[],
+        };
+        let mindanao = quake(at.0, at.1, "Mindanao, Philippines");
+        let png = draw(&mindanao, &[], &stations(), Some(&wave)).unwrap();
+        if let Ok(folder) = std::env::var("PICTURES") {
+            std::fs::write(format!("{folder}/{name}.png"), &png).unwrap();
+        }
+    }
+}
+
+#[test]
+fn lines_of_arrival_lie_only_where_the_sea_rises() {
+    let (sea, at) = (read(FIRST).unwrap(), FIRST.2);
+    let map = Map::of_sea(&sea, at.0, at.1).unwrap();
+    let mut on = Pixmap::new(WIDTH as u32, HEIGHT as u32).unwrap();
+    let arrival = Arrival::of(at.0, at.1, 7.4).unwrap();
+    let lined = paint_sea(&mut on, &map, &sea, Some(&arrival));
+    let strength = |lat, lon| {
+        let (x, y) = map.near(lat, lon);
+        lined.at(x, y)
+    };
+    assert!(strength(-7.9, 121.4) > 0.8, "{}", strength(-7.9, 121.4));
+    assert_eq!(strength(-10.8, 121.4), 0.0, "calm sea");
+    let regular = Font::new(REGULAR, 0.0).unwrap();
+    assert!(regular.face.glyph_index('≈').is_some());
+    let names = names(&on, &map, &arrival, &lined, &regular);
+    assert!(names.iter().any(|name| name.minutes == 30.0) && names.iter().all(|n| n.strength > 0.0));
 }
 
 /// From BMKG's own list of one week.

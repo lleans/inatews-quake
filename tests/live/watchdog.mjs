@@ -49,16 +49,16 @@ const quake = (id, mag, lon = '129.1', minutesAgo = 2) => put('lastQL.json', { t
   geometry: { type: 'Point', coordinates: [lon, '-7.3', 1] },
 }] });
 
-// BMKG's messages about one tsunami, as its newest alert. The maps are those of 15 August 2026, off Flores.
+// BMKG's messages about a tsunami, as its newest alert. The maps are those of 15 August 2026, off Flores.
 const wib = (ms) => new Date(ms + 7 * 3600e3).toISOString();
 const struck = Date.now();
-async function warning(stage, { level, height, maps } = {}) {
+async function warning(stage, { level, height, maps, at: place = '121.39,-8.41', area = '30 km TimurLaut MBAY-NAGEKEO-NTT' } = {}) {
   const [now, at] = [wib(Date.now()), wib(struck)];
   const id = now.slice(0, 19).replace(/\D/g, '');
   const [day, clock] = [`${at.slice(8, 10)}-${at.slice(5, 7)}-${at.slice(0, 4)}`, `${at.slice(11, 19)} WIB`];
   await put('datagempa.json', { status: 'Actual', info: {
-    event: 'Gempabumi', date: `${day.slice(0, 6)}${day.slice(8)}`, time: clock, point: { coordinates: '121.39,-8.41' }, magnitude: '7.7', depth: '15 Km',
-    area: '30 km TimurLaut MBAY-NAGEKEO-NTT', eventid: id, subject: `Warning Tsunami ${stage}`, headline: stage === 'PD-4' ? 'dinyatakan telah berakhir' : `Peringatan ${stage}`,
+    event: 'Gempabumi', date: `${day.slice(0, 6)}${day.slice(8)}`, time: clock, point: { coordinates: place }, magnitude: '7.7', depth: '15 Km',
+    area, eventid: id, subject: `Warning Tsunami ${stage}`, headline: stage === 'PD-4' ? 'dinyatakan telah berakhir' : `Peringatan ${stage}`,
     timesent: `${now.slice(8, 10)}/${now.slice(5, 7)}/${now.slice(0, 4)} ${now.slice(11, 19)}WIB`, ttmap: `${id}.tt.png`, sshmap: `${id}.ssh.png`,
     wzarea: level ? [{ province: 'NTT', district: 'ENDE', level, date: day, time: clock }] : [],
     obsarea: height ? [{ location: 'MAUROLE-ENDE', loclatitude: '-8.52', loclongitude: '121.85', height, date: day, time: clock }] : [],
@@ -193,6 +193,34 @@ try {
   const last = await told(4);
   check('the end', last.news === 'Warning ended' && last.measured === '0.40 m at Maurole-Ende', JSON.stringify(last));
   await ask('DELETE', '/v1/watchdog/alert009');
+
+  console.log('a map that is cut off'); // those of 10 October 2025, off Mindanao
+  await save({ ...alert([{ id: 'hook0010', address: 'https://hook.test/hook/far', template: guarded }]), name: 'North', area: { kind: 'box', west: 125, south: 5, east: 129, north: 9 } }, 'alert010');
+  const mindanao = { level: 'WASPADA', at: '126.83,7.23', area: '270 km BaratLaut MELONGUANE-SULUT' };
+  const wide = await warning('PD-1', { ...mindanao, maps: '20251010085144' });
+  const far = async (n) => until(async () => (await posts('hook/far')).length >= n, 32);
+  await far(1);
+  const asked = async () => (await (await fetch(`${FAKE}/requests`)).json())[`${wide}.ssh.png`];
+  const once = await asked();
+  const t4 = Date.now();
+  await warning('PD-2', { ...mindanao, level: 'SIAGA', maps: '20251010132510' });
+  await far(2);
+  check('it goes on in the map of the message before', once >= 1 && await asked() === once + 1, `${(await posts('hook/far'))[1]?.at - t4} ms ${(await uploads()).slice(-2)} bytes`);
+
+  console.log('many readers while the picture host is down');
+  await fetch(`${FAKE}/pictures/down`);
+  const late = await warning('PD-3.1', { ...mindanao, level: 'SIAGA', height: '0.2', maps: '20251010132510' });
+  await far(3);
+  const page = new URL(JSON.parse((await posts('hook/far'))[2].body).picture).pathname;
+  const reads = async () => (await (await fetch(`${FAKE}/requests`)).json())[`${late}.ssh.png`];
+  const drawnOnce = await reads();
+  const t5 = Date.now();
+  const readers = await Promise.all(Array.from({ length: 20 }, () => ask('GET', page, null, '')));
+  check('all get the one drawn for the message', readers.every((r) => r.status === 200 && r.bytes.length > 120000 && r.bytes.equals(readers[0].bytes))
+    && await reads() === drawnOnce, `${readers.length} in ${Date.now() - t5} ms, its map read ${await reads() - drawnOnce} times more`);
+  await fetch(`${FAKE}/pictures/ok`);
+  check('and the host gets it once it is back', (await ask('GET', page, null, '')).status === 302 && await reads() === drawnOnce);
+  await ask('DELETE', '/v1/watchdog/alert010');
 
   console.log('changes');
   const renamed = await save(alert([{ id: 'hook0001', template: mine }, hook(4, 'moves')], { name: 'Banda 2' }));

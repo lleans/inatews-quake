@@ -14,6 +14,8 @@ use crate::picture::mercator;
 pub const WIDTH: usize = 320;
 pub const HEIGHT: usize = 240;
 const PIXELS: usize = WIDTH * HEIGHT;
+/// Where the map ends, at the top, the right and the bottom, less two pixels: the smooth curve reads those too.
+pub const ENDS: (f64, f64, f64) = (18.0, 315.0, 224.0);
 const W: isize = WIDTH as isize;
 const AROUND: [isize; 8] = [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1];
 
@@ -23,9 +25,15 @@ pub const HALF: f32 = 2.0;
 pub const THREE: f32 = 2.95;
 
 pub struct Sea {
-    /// Value times cover, and cover, for each pixel. The cover falls towards the printed edges.
+    /// Value times cover, and cover, for each pixel.
     pub values: Vec<f32>,
     pub cover: Vec<f32>,
+    /// How strongly each may be drawn: it falls towards the ends of the map.
+    pub fade: Vec<f32>,
+    /// The sea runs on beyond the picture.
+    pub cut: bool,
+    /// A wider map of the same sea, drawn where this one ends.
+    pub around: Option<Box<Sea>>,
     /// Of the top left corner, in degrees; `top` in Mercator's.
     pub west: f64,
     pub top: f64,
@@ -41,9 +49,13 @@ impl Sea {
         }
         let (west, top, per_degree) = epicentres.iter().find_map(|&at| locate(&base, at))?;
         let (values, cover) = heights(&own, &base);
+        let (fade, cut) = fade_of(&values, &cover);
         Some(Self {
             values,
             cover,
+            fade,
+            cut,
+            around: None,
             west,
             top,
             per_degree,
@@ -56,7 +68,47 @@ impl Sea {
             _ => 0.0,
         }
     }
+
+    /// How strongly each pixel may be drawn where the map fills the picture to its top, right and bottom: as `fade`, but
+    /// not towards those.
+    pub fn fade_to_the_left(&self) -> Vec<f32> {
+        fade_with([SOFT.1, 0.0, 0.0, 0.0, 3.0 * SOFT_LEGEND])
+    }
+
+    /// Whether this shows more of the sea than `close`, and the same where they overlap. BMKG calculates some
+    /// tsunamis twice, and a map of another calculation must not continue the first.
+    pub fn continues(&self, close: &Self) -> bool {
+        if close.per_degree < self.per_degree * WIDER {
+            return false;
+        }
+        let ratio = close.per_degree / self.per_degree;
+        // one of them may count its degrees on over the date line
+        let west = (close.west - self.west + 180.0).rem_euclid(360.0) - 180.0;
+        let (mut apart, mut shared) = (0.0, 0u32);
+        for p in 0..PIXELS {
+            let (x, y) = ((p % WIDTH) as f64 + 0.5, (p / WIDTH) as f64 + 0.5);
+            let col = ((x / self.per_degree - west) * close.per_degree).floor();
+            let row = (y * ratio - (self.top - close.top) * close.per_degree).floor();
+            if !(0.0..WIDTH as f64).contains(&col) || !(0.0..HEIGHT as f64).contains(&row) {
+                continue;
+            }
+            let other = row as usize * WIDTH + col as usize;
+            let covered = |sea: &Self, p: usize| sea.cover.get(p).is_some_and(|cover| *cover > 0.0);
+            if covered(self, p) && covered(close, other) {
+                apart += (self.value(p) - close.value(other)).abs();
+                shared += 1;
+            }
+        }
+        shared >= LEAST_SHARED && apart / (shared as f32) < SAME
+    }
 }
+
+/// How much wider a map must be to add anything.
+const WIDER: f64 = 1.1;
+/// Two maps tell the same when the sea they share differs by less than this on average, of a class of BMKG's. Two maps
+/// of one tsunami differed by at most 0.15 so far, those of different ones by 0.33 and more wherever both had colour.
+const SAME: f32 = 0.25;
+const LEAST_SHARED: u32 = 20;
 
 struct Picture {
     data: Vec<u8>,
@@ -183,6 +235,11 @@ fn strength(counts: &[f64], step: f64, at: impl Fn(f64) -> f64, from: f64, to: f
     if n >= 2 { sum / f64::from(n) } else { 0.0 }
 }
 
+/// Degrees between two lines of BMKG's grid. It has used 2, 5, 10, 25, 35 and 50 so far.
+const STEPS: [f64; 13] = [
+    1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0,
+];
+
 /// Where the picture lies: the star gives the place, the grid the scale. The grid must then fall on whole degrees
 /// both ways; when it does not, or two scales fit alike, the answer is None.
 fn locate(picture: &Picture, (lat, lon): (f64, f64)) -> Option<(f64, f64, f64)> {
@@ -210,7 +267,7 @@ fn locate(picture: &Picture, (lat, lon): (f64, f64)) -> Option<(f64, f64, f64)> 
         );
         (across / high).min(down / wide)
     };
-    let tried: Vec<(f64, f64)> = [1.0, 2.0, 5.0, 10.0, 25.0, 50.0]
+    let tried: Vec<(f64, f64)> = STEPS
         .into_iter()
         .flat_map(|step| (200..=520).map(move |quarter| (step, f64::from(quarter) / 4.0 / step)))
         .map(|(step, per)| (per, fit(step, per)))
@@ -283,25 +340,78 @@ fn value_of(green: f32) -> f32 {
     }
 }
 
+/// Pixels to where the map ends: left, top, right, bottom and the legend. 1 is the last of the map.
+fn to_edges(p: isize) -> [f32; 5] {
+    let (x, y) = (p % W, p / W);
+    let (beside, below) = ((x - 159) as f32, (y - 45) as f32);
+    let legend = if beside > 0.0 && below > 0.0 {
+        beside.hypot(below)
+    } else {
+        beside.max(below)
+    };
+    let [left, top, right, bottom] = [x - 27, y - 15, W - 3 - x, HEIGHT as isize - 14 - y].map(|n| n as f32);
+    [left, top, right, bottom, legend]
+}
+
+/// Which pixels are map, not legend or printed edge.
 fn open() -> Grid {
     let mut open = Grid::new();
-    for p in all() {
-        let (x, y) = (p % W, p / W);
-        let edge = [
-            x - 28,
-            y - 16,
-            W - 4 - x,
-            HEIGHT as isize - 15 - y,
-            (x - 159).max(y - 45) - 1,
-        ]
-        .into_iter()
-        .min()
-        .unwrap_or(-1);
-        if edge >= 0 {
-            open.set(p, (0.52 + edge as f32 * 0.04).min(1.0));
-        }
+    for p in all().filter(|&p| to_edges(p).iter().all(|n| *n > 0.0)) {
+        open.set(p, 1.0);
     }
     open
+}
+
+/// Pixels over which the sea fades towards an end of the map: few where nothing is drawn there, many where BMKG's
+/// colour runs into it, as in a close-up. There the sea goes on beyond the picture and must not look as if it stopped.
+/// The legend lies on the map, so towards it a few are enough.
+const SOFT: (f32, f32) = (12.0, 88.0);
+const SOFT_LEGEND: f32 = 20.0;
+/// This share of the last RIM pixels coloured takes the most.
+const FULL: f32 = 0.3;
+const RIM: f32 = 3.0;
+/// From this share on the map counts as cut off.
+const CUT: f32 = 0.05;
+/// From this value on the sea counts as coloured.
+const COLOURED: f32 = 0.3;
+
+/// How strongly each pixel may be drawn, and whether the sea goes on beyond the map.
+fn fade_of(values: &[f32], cover: &[f32]) -> (Vec<f32>, bool) {
+    let mut rims = [(0.0f32, 0.0f32); 5];
+    for ((p, value), cover) in all().zip(values).zip(cover) {
+        if *cover == 0.0 {
+            continue;
+        }
+        for (rim, n) in rims.iter_mut().zip(to_edges(p)) {
+            if n <= RIM {
+                rim.0 += f32::from(u8::from(*value > COLOURED));
+                rim.1 += 1.0;
+            }
+        }
+    }
+    let share = rims.map(|(coloured, all)| if all > 0.0 { coloured / all } else { 0.0 });
+    let mut soft = share.map(|part| SOFT.0 + (SOFT.1 - SOFT.0) * (part / FULL).min(1.0));
+    soft[4] = SOFT_LEGEND;
+    (fade_with(soft), share.iter().any(|part| *part > CUT))
+}
+
+/// Falls to 0 at each end of the map over so many pixels.
+fn fade_with(soft: [f32; 5]) -> Vec<f32> {
+    let softly = |n: f32, soft: f32| {
+        let t = (n / soft).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let fade = |p| {
+        let ends = to_edges(p);
+        if ends.iter().any(|n| *n <= 0.0) {
+            return 0.0;
+        }
+        ends.into_iter()
+            .zip(soft)
+            .map(|(n, soft)| softly(n, soft))
+            .product()
+    };
+    all().map(fade).collect()
 }
 
 fn heights(own: &Picture, base: &Picture) -> (Vec<f32>, Vec<f32>) {

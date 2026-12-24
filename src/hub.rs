@@ -103,6 +103,7 @@ struct Hub {
     watchdog: RefCell<Option<Watchdog>>,
     /// The hour, and how many pictures readers caused to be uploaded in it.
     uploads: Cell<(Ms, u32)>,
+    drawn: RefCell<watchdog::Drawn>,
     /// Addresses of the website and of this API, for messages.
     site: String,
     api: String,
@@ -137,6 +138,7 @@ impl DurableObject for QuakeHub {
                 told: Cell::new(None),
                 watchdog: RefCell::default(),
                 uploads: Cell::default(),
+                drawn: RefCell::default(),
                 site: address("SITE_URL"),
                 api: address("API_URL"),
             }),

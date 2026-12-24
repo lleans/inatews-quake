@@ -320,6 +320,26 @@ impl Tsunamis {
         Some(Warned::new(event, event.newest_first().next()?))
     }
 
+    /// The other messages about the same tsunami, the nearest in time first, the earlier of two.
+    pub fn beside(&self, wib_id: &str) -> Vec<TsunamiMessage> {
+        let Some(event) = self.events.iter().find(|e| e.messages.contains_key(wib_id)) else {
+            return Vec::new();
+        };
+        let at = event.messages.keys().take_while(|id| *id != wib_id).count();
+        let mut others: Vec<(usize, &Stored)> = event
+            .messages
+            .values()
+            .enumerate()
+            .filter(|(i, _)| *i != at)
+            .map(|(i, stored)| (2 * i.abs_diff(at) + usize::from(i > at), stored))
+            .collect();
+        others.sort_by_key(|(away, _)| *away);
+        others
+            .into_iter()
+            .map(|(_, s)| s.message.message.clone())
+            .collect()
+    }
+
     /// The last tsunami as it was before the first measurements, to try messages with.
     pub fn example(&self) -> Option<Warned> {
         let time = |e: &&Event| e.newest_first().next().map(|m| m.time);

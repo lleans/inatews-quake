@@ -1,19 +1,21 @@
 //! The picture of a quake for messages and link previews: where it is, the nearest stations, and its figures. For a
-//! tsunami also how high the sea may rise, from BMKG's model, and what was measured.
+//! tsunami also how high the sea may rise, from BMKG's model, when the first wave comes, by our own calculation, and
+//! what was measured.
 //! 1200 x 630. The coastline and towns are Natural Earth's, the font is Inter (tools/picture-data.py).
 
 use std::f32::consts::TAU;
 
 use tiny_skia::{
-    Color, FillRule, GradientStop, LineCap, LinearGradient, Paint, Path, PathBuilder, Pixmap, Point,
-    PremultipliedColorU8, Rect, Shader, SpreadMode, Stroke, StrokeDash, Transform,
+    Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Paint, Path, PathBuilder, Pixmap,
+    Point, PremultipliedColorU8, Rect, Shader, SpreadMode, Stroke, StrokeDash, Transform,
 };
 use ttf_parser::{Face, OutlineBuilder};
 
 use crate::model::{Quake, Station, TsunamiGauge};
 use crate::time::{DAY, HOUR, Ms};
 use crate::towns::{km, nearest};
-use crate::watch::{EXPECTED, depth_text, place_name, wib_text};
+use crate::travel::{Arrival, LAST_LINE, LINE_EVERY};
+use crate::watch::{depth_text, place_name, wib_text};
 use crate::water::{self, HALF, Sea, THREE};
 
 const WIDTH: f32 = 1200.0;
@@ -26,21 +28,23 @@ const WIDEST: f64 = 34.0;
 const MARGIN: f32 = 54.0;
 const STATIONS: usize = 10;
 /// With a sea to show: where its middle goes, the scale, and how far the quake may then be from there in pixels.
-const SEA_CENTER: (f32, f32) = (790.0, 285.0);
+const SEA_CENTER: (f32, f32) = (790.0, 315.0);
 const SEA_SCALE: (f64, f64) = (48.0, 74.0);
 const SEA_SHIFT: (f64, f64) = (140.0, 90.0);
 /// Measured heights with a figure. The others are only dots.
 const FIGURES: usize = 5;
-/// The sea's colour from each value on, laid over what is below. The first four are BMKG's palest class.
-const BANDS: [(f32, u32, f32); 6] = [
-    (0.12, 0x17_54_8c, 0.3),
-    (0.35, 0x17_54_8c, 0.32),
-    (0.6, 0x1f_66_a8, 0.38),
-    (0.85, 0x1f_66_a8, 0.55),
-    (HALF, 0x48_a4_f5, 0.95),
-    (THREE, 0xdf_f0_ff, 1.0),
+/// A colour and how solid it is.
+type Ink = (u32, f32);
+/// The sea's colours from one value to another. The first is BMKG's palest, getting solid; the first two are its lowest
+/// class.
+const BANDS: [(f32, f32, Ink, Ink); 4] = [
+    (0.0, 1.0, (0x17_54_8c, 0.0), (0x1d_62_a3, 0.85)),
+    (1.0, HALF, (0x1d_62_a3, 0.85), (0x2b_7c_c8, 0.92)),
+    (HALF, THREE, (0x48_a4_f5, 0.95), (0x8f_cb_ff, 0.97)),
+    (THREE, 4.0, (0xdf_f0_ff, 1.0), (0xdf_f0_ff, 1.0)),
 ];
 const DEEP: [f32; 3] = [5.0, 5.0, 6.0];
+const LAND_COLOR: (u8, u8, u8) = (0x30, 0x32, 0x38);
 
 /// What a tsunami adds to the picture.
 pub struct Wave<'a> {
@@ -49,6 +53,8 @@ pub struct Wave<'a> {
     pub number: Option<&'a str>,
     /// None when BMKG's map is not there or cannot be read.
     pub sea: Option<Sea>,
+    /// Drawn only over a sea.
+    pub arrival: Option<Arrival>,
     /// Highest first.
     pub gauges: &'a [TsunamiGauge],
 }
@@ -62,6 +68,12 @@ struct Map {
     lon: f64,
     y: f64,
     scale: f64,
+    /// A close-up of BMKG's reaches the picture's top, right and bottom.
+    filled: bool,
+}
+
+fn latitude(mercator: f64) -> f64 {
+    mercator.to_radians().exp().atan().to_degrees() * 2.0 - 90.0
 }
 
 /// Mercator, in degrees.
@@ -79,11 +91,30 @@ impl Map {
             y: mercator(lat),
             // the nearest town stays inside
             scale: (250.0 / town.max(0.1)).clamp(WIDEST, CLOSEST),
+            filled: false,
         }
     }
 
     /// Shows most of the sea that rises, and the quake.
     fn of_sea(sea: &Sea, lat: f64, lon: f64) -> Option<Self> {
+        if sea.cut && sea.around.is_none() {
+            // The sea goes on where BMKG's map ends, and nobody says how. A close-up is drawn so large that its ends
+            // are those of the picture, else it would look like a square of water.
+            let (top, right, bottom) = water::ENDS;
+            let larger = f64::from(HEIGHT) / (bottom - top);
+            let filled = Self {
+                center: (WIDTH, 0.0),
+                lon: sea.west + right / sea.per_degree,
+                y: sea.top - top / sea.per_degree,
+                scale: sea.per_degree * larger,
+                filled: true,
+            };
+            let (x, y) = filled.near(lat, lon);
+            if filled.scale > SEA_SCALE.1 && !under_words(x, y) {
+                return Some(filled);
+            }
+        }
+        let sea = sea.around.as_deref().unwrap_or(sea);
         let (mut xs, mut ys) = [0.85, 0.12].into_iter().find_map(|least| {
             let places = (0..water::WIDTH * water::HEIGHT).filter(|&p| sea.value(p) > least);
             let (xs, ys): (Vec<_>, Vec<_>) = places.map(|p| (p % water::WIDTH, p / water::WIDTH)).unzip();
@@ -96,7 +127,7 @@ impl Map {
             Some((part(6)? / sea.per_degree, part(94)? / sea.per_degree))
         };
         let ((left, right), (top, bottom)) = (range(&mut xs)?, range(&mut ys)?);
-        let fits = (640.0 / (right - left).max(0.1)).min(400.0 / (bottom - top).max(0.1));
+        let fits = (640.0 / (right - left).max(0.1)).min(460.0 / (bottom - top).max(0.1));
         let scale = fits.clamp(SEA_SCALE.0, SEA_SCALE.1);
         // the picture may count its degrees on over the date line
         let lon = sea.west + (lon - sea.west).rem_euclid(360.0);
@@ -107,6 +138,7 @@ impl Map {
             lon: near(sea.west + f64::midpoint(left, right), lon, SEA_SHIFT.0),
             y: near(sea.top - f64::midpoint(top, bottom), mercator(lat), SEA_SHIFT.1),
             scale,
+            filled: false,
         })
     }
 
@@ -120,6 +152,11 @@ impl Map {
         let y = f64::from(self.center.1) - (mercator(lat) - self.y) * self.scale;
         (x as f32, y as f32)
     }
+}
+
+/// Where a tsunami's picture has its words.
+fn under_words(x: f32, y: f32) -> bool {
+    (x < 430.0 && y < 230.0) || (x < 640.0 && y > 370.0)
 }
 
 fn color(rgb: u32, alpha: f32) -> Color {
@@ -210,74 +247,307 @@ fn weights(t: f32) -> [f32; 4] {
     ]
 }
 
-fn over(below: [f32; 3], rgb: u32, alpha: f32) -> [f32; 3] {
-    let [r, g, b] = below;
-    let mix = |c: f32, shift: u32| c + (((rgb >> shift) & 0xff) as f32 - c) * alpha;
-    [mix(r, 16), mix(g, 8), mix(b, 0)]
+/// The sea's colour at a value, on the deep; `edge` is how much the value changes within a pixel, `solid` how
+/// strongly it is drawn. Within a class the colour slides, as BMKG's does; at a class's limit it changes at once.
+fn sea_color(value: f32, edge: f32, solid: f32) -> [f32; 3] {
+    let mut color = DEEP;
+    for (from, to, start, end) in BANDS {
+        let t = ((value - from + edge) / (2.0 * edge)).clamp(0.0, 1.0);
+        let along = ((value - from) / (to - from)).clamp(0.0, 1.0);
+        let alpha = (start.1 + (end.1 - start.1) * along) * solid;
+        for ((c, deep), shift) in color.iter_mut().zip(DEEP).zip([16, 8, 0]) {
+            let part = |rgb: u32| ((rgb >> shift) & 0xff) as f32;
+            let own = part(start.0) + (part(end.0) - part(start.0)) * along;
+            *c += (deep + (own - deep) * alpha - *c) * t * t * (3.0 - 2.0 * t);
+        }
+    }
+    color
 }
 
-/// Draws BMKG's coarse pixels as smooth areas with sharp edges.
-fn paint_sea(on: &mut Pixmap, map: &Map, sea: &Sea) {
-    const W: usize = water::WIDTH;
-    // for each column and row of the picture: the first of the four pixels around it, and their weights
-    let places = |size: f32, center: f32, start: f64, pixels: usize| -> Vec<Option<(usize, [f32; 4])>> {
-        (0..size as usize)
-            .map(|at| {
-                let degrees = (at as f64 + 0.5 - f64::from(center)) / map.scale;
-                let place = (start + degrees) * sea.per_degree - 0.5;
-                let first = place.floor();
-                let inside = first >= 1.0 && first < pixels as f64 - 2.0;
-                inside.then(|| (first as usize - 1, weights((place - first) as f32)))
-            })
-            .collect()
-    };
-    let across = places(WIDTH, map.center.0, map.lon - sea.west, W);
-    let down = places(HEIGHT, map.center.1, sea.top - map.y, water::HEIGHT);
-    let sum = |four: &[f32], by: &[f32; 4]| four.iter().zip(by).map(|(v, w)| v * w).sum::<f32>();
-    let mut above = vec![0.0f32; WIDTH as usize];
-    for (row, place) in on
-        .pixels_mut()
-        .as_chunks_mut::<{ WIDTH as usize }>()
-        .0
-        .iter_mut()
-        .zip(down)
-    {
-        let Some((first, by)) = place else { continue };
-        let line = |from: &[f32]| -> Vec<f32> {
-            (0..W)
-                .map(|x| {
-                    by.iter()
-                        .enumerate()
-                        .map(|(n, w)| w * from.get((first + n) * W + x).unwrap_or(&0.0))
-                        .sum()
-                })
-                .collect()
+fn smooth(from: f32, to: f32, v: f32) -> f32 {
+    let t = ((v - from) / (to - from)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Coarse cells laid on the picture. For each of its columns and rows: the first of the four cells around it, and their
+/// weights in a smooth curve.
+struct Laid {
+    width: usize,
+    across: Vec<Option<(usize, [f32; 4])>>,
+    down: Vec<Option<(usize, [f32; 4])>>,
+}
+
+impl Laid {
+    /// `column` and `row` tell the cell, counted from the middle of the first, from degrees right of the picture's
+    /// middle and above it, those in Mercator's.
+    fn new(
+        map: &Map,
+        (width, height): (usize, usize),
+        column: impl Fn(f64) -> f64,
+        row: impl Fn(f64) -> f64,
+    ) -> Self {
+        let four = |place: f64, cells: usize| {
+            let first = place.floor();
+            let inside = first >= 1.0 && first < cells as f64 - 2.0;
+            inside.then(|| (first as usize - 1, weights((place - first) as f32)))
         };
-        let (values, cover) = (line(&sea.values), line(&sea.cover));
-        let mut left = 0.0;
-        for ((pixel, place), above) in row.iter_mut().zip(&across).zip(&mut above) {
-            let Some((first, by)) = place else { continue };
-            let four = |of: &[f32]| of.get(*first..first + 4).map_or(0.0, |four| sum(four, by));
-            let covered = four(&cover);
-            let value = if covered > 0.02 {
-                four(&values) / covered
-            } else {
-                0.0
-            };
+        let degrees = |at: u16, center: f32| (f64::from(at) + 0.5 - f64::from(center)) / map.scale;
+        Self {
+            width,
+            across: (0..WIDTH as u16)
+                .map(|x| four(column(degrees(x, map.center.0)), width))
+                .collect(),
+            down: (0..HEIGHT as u16)
+                .map(|y| four(row(-degrees(y, map.center.1)), height))
+                .collect(),
+        }
+    }
+
+    fn sea(map: &Map, sea: &Sea) -> Self {
+        // counted on over the date line, or not: whichever side lies nearer
+        let half = water::WIDTH as f64 / sea.per_degree / 2.0;
+        let lon = (map.lon - sea.west - half + 180.0).rem_euclid(360.0) - 180.0 + half;
+        Self::new(
+            map,
+            (water::WIDTH, water::HEIGHT),
+            |right| (lon + right) * sea.per_degree - 0.5,
+            |above| (sea.top - map.y - above) * sea.per_degree - 0.5,
+        )
+    }
+
+    fn arrival(map: &Map, arrival: &Arrival) -> Self {
+        let lon = (map.lon - arrival.west).rem_euclid(360.0);
+        Self::new(
+            map,
+            (arrival.width, arrival.height),
+            |right| (lon + right) / arrival.step,
+            |above| (arrival.north - latitude(map.y + above)) / arrival.step,
+        )
+    }
+
+    /// One line of the picture, 0 beyond the cells.
+    fn line(&self, y: usize, cells: &[f32]) -> Vec<f32> {
+        let Some(Some((first, by))) = self.down.get(y) else {
+            return vec![0.0; self.across.len()];
+        };
+        let row: Vec<f32> = (0..self.width)
+            .map(|x| {
+                let column = by.iter().enumerate();
+                column
+                    .map(|(n, w)| w * cells.get((first + n) * self.width + x).unwrap_or(&0.0))
+                    .sum()
+            })
+            .collect();
+        let sum = |(first, by): &(usize, [f32; 4])| {
+            let four = row.get(*first..first + 4).unwrap_or_default();
+            four.iter().zip(by).map(|(v, w)| v * w).sum()
+        };
+        self.across
+            .iter()
+            .map(|place| place.as_ref().map_or(0.0, sum))
+            .collect()
+    }
+
+    /// The sea's value along one line of the picture, and how strongly it is drawn.
+    fn level(&self, y: usize, sea: &Sea, fade: &[f32]) -> Vec<(f32, f32)> {
+        let [values, cover, fade] = [&sea.values, &sea.cover, fade].map(|of| self.line(y, of));
+        let all = values.into_iter().zip(cover).zip(fade);
+        all.map(|((value, cover), fade)| {
+            let value = if cover > 0.02 { value / cover } else { 0.0 };
+            (value, ((cover - 0.5) / 0.42).clamp(0.0, 1.0) * fade)
+        })
+        .collect()
+    }
+}
+
+/// The lines of arrival keep to the sea that BMKG's model has rise, and fade with its colour: from the first of these
+/// values to the second. And with time, to LATE of their strength between these minutes. As on the website.
+const RISING: (f32, f32) = (0.05, 0.6);
+const TIRING: (f32, f32) = (60.0, 540.0);
+const LATE: f32 = 0.35;
+
+/// How strongly the lines are drawn there, by the pixels of the picture: for their names.
+struct Lined(Vec<f32>);
+
+impl Lined {
+    fn at(&self, x: f32, y: f32) -> f32 {
+        let inside = (0.0..WIDTH).contains(&x) && (0.0..HEIGHT).contains(&y);
+        let place = inside.then(|| y as usize * WIDTH as usize + x as usize);
+        place.and_then(|p| self.0.get(p)).copied().unwrap_or(0.0)
+    }
+}
+
+/// Draws BMKG's coarse pixels as a smooth sea, with sharp edges at the limits of the classes; a map that is cut off
+/// goes on in the wider one around it. Over it the lines of arrival.
+fn paint_sea(on: &mut Pixmap, map: &Map, sea: &Sea, arrival: Option<&Arrival>) -> Lined {
+    let own = Laid::sea(map, sea);
+    let filling = map.filled.then(|| sea.fade_to_the_left());
+    let fade = filling.as_ref().unwrap_or(&sea.fade);
+    let wider = sea.around.as_deref().map(|sea| (Laid::sea(map, sea), sea));
+    let waves = arrival.map(|arrival| (Laid::arrival(map, arrival), arrival));
+    let mut lined = Lined(vec![0.0; WIDTH as usize * HEIGHT as usize]);
+    let mut above = vec![(0.0f32, 0.0f32); WIDTH as usize];
+    let rows = on.pixels_mut().as_chunks_mut::<{ WIDTH as usize }>().0.iter_mut();
+    let rows = rows.zip(lined.0.as_chunks_mut::<{ WIDTH as usize }>().0);
+    for (y, (row, lined)) in rows.enumerate() {
+        let mut levels = own.level(y, sea, fade);
+        if let Some((laid, sea)) = &wider {
+            for (near, far) in levels.iter_mut().zip(laid.level(y, sea, &sea.fade)) {
+                let solid = near.1 + (1.0 - near.1) * far.1;
+                let value = far.0 + (near.0 - far.0) * near.1 / solid.max(1e-4);
+                *near = (value, solid);
+            }
+        }
+        let times: Vec<(f32, f32)> = waves.as_ref().map_or_else(Vec::new, |(laid, arrival)| {
+            let [minutes, cover] = [&arrival.minutes, &arrival.cover].map(|of| laid.line(y, of));
+            let known = minutes.into_iter().zip(cover);
+            known
+                .map(|(time, cover)| (time / cover.max(1e-3), cover))
+                .collect()
+        });
+        let mut left = (0.0, 0.0);
+        let pixels = row.iter_mut().zip(lined).zip(levels).zip(&mut above);
+        for (x, (((pixel, lined), (value, solid)), above)) in pixels.enumerate() {
+            let (time, known) = times.get(x).copied().unwrap_or_default();
+            let change = |here: f32, left: f32, above: f32| (here - left).abs() + (here - above).abs();
             // as wide as one pixel, so that the edges are neither jagged nor soft
-            let edge = (((value - left).abs() + (value - *above).abs()) * 0.75).max(1e-4);
-            (left, *above) = (value, value);
-            let fade = ((covered - 0.5) / 0.42).clamp(0.0, 1.0);
-            if fade == 0.0 {
+            let edge = (change(value, left.0, above.0) * 0.75).max(1e-4);
+            let slope = change(time, left.1, above.1).max(1e-3);
+            left = (value, time);
+            *above = left;
+            if solid == 0.0 {
                 continue;
             }
-            let [r, g, b] = BANDS.iter().fold(DEEP, |below, &(from, rgb, alpha)| {
-                let t = ((value - from + edge) / (2.0 * edge)).clamp(0.0, 1.0);
-                over(below, rgb, alpha * fade * t * t * (3.0 - 2.0 * t))
-            });
+            let mut color = sea_color(value, edge, solid);
+            if known > 0.0 && time <= LAST_LINE + 1.0 {
+                let tired = 1.0 - (1.0 - LATE) * smooth(TIRING.0, TIRING.1, time);
+                *lined = smooth(RISING.0, RISING.1, value) * solid * tired * smooth(0.02, 0.9, known);
+                let line = |every: f32, width: f32| {
+                    let away = (time - every * (time / every).round()).abs() / slope;
+                    // thinner where they crowd, as along a shallow coast
+                    let room = smooth(20.0, 56.0, every / slope);
+                    if time < every / 2.0 {
+                        0.0
+                    } else {
+                        (1.0 - smooth(width, width + 1.2, away)) * room
+                    }
+                };
+                let white = (0.75 * line(2.0 * LINE_EVERY, 0.8)).max(0.45 * line(LINE_EVERY, 0.4)) * *lined;
+                color = color.map(|c| c + (255.0 - c) * white);
+            }
+            let [r, g, b] = color;
             if let Some(new) = PremultipliedColorU8::from_rgba(r as u8, g as u8, b as u8, 255) {
                 *pixel = new;
             }
+        }
+    }
+    lined
+}
+
+/// The name of a line of arrival, to be written along it.
+struct Name {
+    minutes: f32,
+    at: (f32, f32),
+    turn: f32,
+    strength: f32,
+}
+
+const NAME_SIZE: f32 = 21.0;
+
+fn name_text(minutes: f32) -> String {
+    match minutes as u32 {
+        minutes if minutes % 60 == 0 => format!("≈ {} h", minutes / 60),
+        minutes => format!("≈ {minutes} min"),
+    }
+}
+
+/// Places along a name, for whatever must not lie below it.
+fn along(name: &Name, wide: f32) -> impl Iterator<Item = (f32, f32)> {
+    let ((x, y), (sin, cos)) = (name.at, name.turn.to_radians().sin_cos());
+    (-3..=3i8).map(move |n| {
+        let away = f32::from(n) / 6.0 * wide;
+        (x + away * cos, y + away * sin)
+    })
+}
+
+/// The names that lie on open, rising sea. `on` shows sea and land, and nothing else yet.
+fn names(on: &Pixmap, map: &Map, arrival: &Arrival, lined: &Lined, regular: &Font) -> Vec<Name> {
+    let is_land = |x: f32, y: f32| {
+        on.pixel(x as u32, y as u32)
+            .is_none_or(|p| (p.red(), p.green(), p.blue()) == LAND_COLOR)
+    };
+    let named = arrival.marks.iter().map(|mark| {
+        let at = map.near(mark.lat, mark.lon);
+        Name {
+            minutes: mark.minutes,
+            at,
+            turn: mark.turn as f32,
+            strength: lined.at(at.0, at.1),
+        }
+    });
+    named
+        .filter(|name| {
+            let wide = regular.line(&name_text(name.minutes), 0.0, 0.0, NAME_SIZE).1 + 12.0;
+            let mut places = along(name, wide);
+            name.strength > 0.15 && places.all(|(x, y)| !is_land(x, y - 9.0) && !is_land(x, y + 9.0))
+        })
+        .collect()
+}
+
+/// Writes one name on each line, near that of the line before, clear of the words and of what is `taken`.
+fn draw_names(on: &mut Pixmap, names: &[Name], taken: &[[f32; 4]], regular: &Font) {
+    let mut last: Option<(f32, f32)> = None;
+    let mut minutes: Vec<u32> = names.iter().map(|name| name.minutes as u32).collect();
+    minutes.sort_unstable();
+    minutes.dedup();
+    for of in minutes {
+        let text = name_text(of as f32);
+        let wide = regular.line(&text, 0.0, 0.0, NAME_SIZE).1;
+        let free = |name: &&Name| {
+            along(name, wide).all(|(x, y)| {
+                let words = x < 440.0 || under_words(x - 30.0, y + 20.0);
+                !words
+                    && (20.0..HEIGHT - 20.0).contains(&y)
+                    && (20.0..WIDTH - 20.0).contains(&x)
+                    && taken
+                        .iter()
+                        .all(|[l, t, r, b]| x < l - 13.0 || x > r + 13.0 || y < t - 13.0 || y > b + 13.0)
+            })
+        };
+        let cost = |name: &Name| {
+            let away = last.map_or(0.0, |(x, y)| (name.at.0 - x).hypot(name.at.1 - y));
+            away / 300.0 - name.strength
+        };
+        let same = names.iter().filter(|name| name.minutes as u32 == of);
+        let Some(name) = same.filter(free).min_by(|a, b| cost(a).total_cmp(&cost(b))) else {
+            continue;
+        };
+        last = Some(name.at);
+        let turned = Transform::from_rotate(name.turn).post_translate(name.at.0, name.at.1);
+        let path = regular.line(&text, -wide / 2.0, NAME_SIZE * 0.36, NAME_SIZE).0;
+        if let Some(path) = path.and_then(|path| path.transform(turned)) {
+            // the line itself stops at its name: there the colour is that of the sea beside it
+            let (sin, cos) = name.turn.to_radians().sin_cos();
+            let beside = [-20.0, -15.0, 15.0, 20.0]
+                .into_iter()
+                .filter_map(|n| on.pixel((name.at.0 + n * sin) as u32, (name.at.1 - n * cos) as u32));
+            // the least red is neither land nor another line
+            let sea = beside
+                .min_by_key(|p| p.red())
+                .map_or(0, |p| u32::from_be_bytes([0, p.red(), p.green(), p.blue()]));
+            let halo = Stroke {
+                width: 9.0,
+                line_join: LineJoin::Round,
+                ..Stroke::default()
+            };
+            on.stroke_path(&path, &paint(sea, 1.0), &halo, Transform::identity(), None);
+            on.fill_path(
+                &path,
+                &paint(0xff_ff_ff, name.strength.clamp(0.6, 1.0)),
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
         }
     }
 }
@@ -306,8 +576,8 @@ fn stations_by_the_sea(on: &Pixmap, map: &Map, quake: (f32, f32), stations: &[St
         .filter_map(|(x, y)| {
             let (dx, dy) = (x - quake.0, y - quake.1);
             let far = dx.hypot(dy);
-            let under_words = (x < 430.0 && y < 230.0) || (x < 560.0 && y > 380.0);
-            let shows = (40.0..WIDTH - 40.0).contains(&x) && (40.0..500.0).contains(&y) && !under_words;
+            let shows =
+                (40.0..WIDTH - 40.0).contains(&x) && (40.0..HEIGHT - 40.0).contains(&y) && !under_words(x, y);
             if !shows || !(70.0..340.0).contains(&far) {
                 return None;
             }
@@ -424,8 +694,14 @@ fn rounded(x: f32, y: f32, width: f32, height: f32, r: f32) -> Option<Path> {
     path.finish()
 }
 
-/// The measured heights: a dot each, and figures beside the highest, where there is room.
-fn draw_gauges(on: &mut Pixmap, map: &Map, quake: (f32, f32), gauges: &[TsunamiGauge], bold: &Font) {
+/// The measured heights: a dot each, and figures beside the highest, where there is room. Returns what they cover.
+fn draw_gauges(
+    on: &mut Pixmap,
+    map: &Map,
+    quake: (f32, f32),
+    gauges: &[TsunamiGauge],
+    bold: &Font,
+) -> Vec<[f32; 4]> {
     let plain = Transform::identity();
     let around = |(x, y): (f32, f32), r: f32| [x - r, y - r, x + r, y + r];
     let places: Vec<(f32, f32)> = gauges.iter().map(|g| map.near(g.lat, g.lon)).collect();
@@ -448,7 +724,8 @@ fn draw_gauges(on: &mut Pixmap, map: &Map, quake: (f32, f32), gauges: &[TsunamiG
             (x + 6.0, y + 11.0),
             (x - wide - 22.0, y + 11.0),
             (x - 6.0, y - 52.0),
-            (x - 6.0, y - 64.0),
+            (x + 4.0, y - 52.0),
+            (x + 4.0, y - 64.0),
         ]
         .into_iter()
         .map(|(left, top)| [left, top, left + wide + 16.0, top + 34.0])
@@ -456,7 +733,8 @@ fn draw_gauges(on: &mut Pixmap, map: &Map, quake: (f32, f32), gauges: &[TsunamiG
             *left > 400.0
                 && *top > 10.0
                 && *right < WIDTH - 10.0
-                && *bottom < 520.0
+                && *bottom < HEIGHT - 10.0
+                && !under_words(*left, *bottom)
                 && taken
                     .iter()
                     .all(|[l, t, r, b]| right < l || left > r || bottom < t || top > b)
@@ -469,38 +747,7 @@ fn draw_gauges(on: &mut Pixmap, map: &Map, quake: (f32, f32), gauges: &[TsunamiG
             bold.draw(on, &text, (left + 8.0, top + 24.5), 21.0, 400.0, 0x0b_0b_0d);
         }
     }
-}
-
-fn draw_key(on: &mut Pixmap, regular: &Font) {
-    const SIZE: f32 = 24.0;
-    let name = |step: usize| EXPECTED.get(step).copied().unwrap_or_default();
-    let width = |text: &str| regular.line(text, 0.0, 0.0, SIZE).1;
-    let mut x = WIDTH - MARGIN + 26.0 - (0..3).map(|step| width(name(step)) + 56.0).sum::<f32>();
-    regular.draw(
-        on,
-        "Highest sea level, BMKG model",
-        (x, 548.0),
-        SIZE,
-        600.0,
-        0xb4_b4_bb,
-    );
-    for (step, bands) in [4, 5, 6].into_iter().enumerate() {
-        let [r, g, b] = BANDS
-            .iter()
-            .take(bands)
-            .fold(DEEP, |below, &(_, rgb, alpha)| over(below, rgb, alpha));
-        let rgb = (r as u32) << 16 | (g as u32) << 8 | b as u32;
-        if let Some(square) = rounded(x, 566.0, 20.0, 20.0, 5.0) {
-            on.fill_path(
-                &square,
-                &paint(rgb, 1.0),
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
-        }
-        x = regular.draw(on, name(step), (x + 30.0, 585.0), SIZE, 300.0, 0xe4_e4_e7) + 26.0;
-    }
+    taken
 }
 
 /// Darkens the whole picture along a line from `from` to `to`.
@@ -631,19 +878,37 @@ pub fn draw(quake: &Quake, before: &[Quake], stations: &[Station], wave: Option<
         .unwrap_or_else(|| (Map::around(quake.lat, quake.lon), None));
     let gauges = wave.map_or(&[][..], |w| w.gauges);
     let at = map.near(quake.lat, quake.lon);
-    let mut on = Pixmap::new(WIDTH as u32, HEIGHT as u32)?;
+    let (regular, bold, tight) = (
+        Font::new(REGULAR, 0.0)?,
+        Font::new(BOLD, -0.02)?,
+        Font::new(BOLD, -0.045)?,
+    );
     let plain = Transform::identity();
-    on.fill(color(0x05_05_06, 1.0));
-    if let Some(sea) = sea {
-        paint_sea(&mut on, &map, sea);
-    }
-    if let Some(coast) = coast(&map) {
-        on.fill_path(&coast, &paint(0x30_32_38, 1.0), FillRule::EvenOdd, plain, None);
-        let line = Stroke {
-            width: 1.2,
-            ..Stroke::default()
+    let ground = |arrival: Option<&Arrival>| {
+        let mut on = Pixmap::new(WIDTH as u32, HEIGHT as u32)?;
+        on.fill(color(0x05_05_06, 1.0));
+        let lined = sea.map(|sea| paint_sea(&mut on, &map, sea, arrival));
+        if let Some(coast) = coast(&map) {
+            let (r, g, b) = LAND_COLOR;
+            let land = paint(u32::from_be_bytes([0, r, g, b]), 1.0);
+            on.fill_path(&coast, &land, FillRule::EvenOdd, plain, None);
+            let line = Stroke {
+                width: 1.2,
+                ..Stroke::default()
+            };
+            on.stroke_path(&coast, &paint(0x54_56_5e, 1.0), &line, plain, None);
+        }
+        let named = match arrival.zip(lined) {
+            Some((arrival, lined)) => names(&on, &map, arrival, &lined, &regular),
+            None => Vec::new(),
         };
-        on.stroke_path(&coast, &paint(0x54_56_5e, 1.0), &line, plain, None);
+        Some((on, named))
+    };
+    let arrival = wave.and_then(|w| w.arrival.as_ref());
+    let (mut on, mut named) = ground(arrival)?;
+    if arrival.is_some() && named.is_empty() {
+        // lines without a time would say nothing
+        (on, named) = ground(None)?;
     }
     // a tsunami's picture has enough to say
     if wave.is_none() {
@@ -661,10 +926,6 @@ pub fn draw(quake: &Quake, before: &[Quake], stations: &[Station], wave: Option<
         None => [(0.0, 0.8), (0.3, 0.62), (0.56, 0.0)],
     };
     shade(&mut on, (0.0, 0.0), (WIDTH, 0.0), &across)?;
-    if sea.is_some() {
-        let down = [(0.0, 0.0), (0.45, 0.72), (1.0, 0.9)];
-        shade(&mut on, (0.0, 440.0), (0.0, HEIGHT), &down)?;
-    }
 
     let dashes = Stroke {
         width: 2.0,
@@ -714,14 +975,17 @@ pub fn draw(quake: &Quake, before: &[Quake], stations: &[Station], wave: Option<
         None,
     );
 
-    let (regular, bold, tight) = (
-        Font::new(REGULAR, 0.0)?,
-        Font::new(BOLD, -0.02)?,
-        Font::new(BOLD, -0.045)?,
-    );
     if sea.is_some() {
-        draw_gauges(&mut on, &map, at, gauges, &bold);
-        draw_key(&mut on, &regular);
+        let mut taken = draw_gauges(&mut on, &map, at, gauges, &bold);
+        for &(x, y) in &points {
+            // the station, and the dotted line to it
+            taken.push([x - 9.0, y - 9.0, x + 9.0, y + 9.0]);
+            taken.extend((1..12u8).map(|n| f32::from(n) / 12.0).map(|t| {
+                let (x, y) = (at.0 + (x - at.0) * t, at.1 + (y - at.1) * t);
+                [x, y, x, y]
+            }));
+        }
+        draw_names(&mut on, &named, &taken, &regular);
     }
     let mag = quake.mag.map_or_else(|| "?".into(), |m| format!("{m:.1}"));
     let after = regular.draw(&mut on, "M", (MARGIN, 190.0), 80.0, 200.0, 0xa1_a1_aa);

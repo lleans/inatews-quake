@@ -1,20 +1,22 @@
 //! The owner's area alerts: storage, sending and the picture. The rules are in `watch.rs`.
 
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Duration;
 
-use futures_util::future::{Either, join_all, select};
+use futures_util::future::{Either, join, join_all, select};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use worker::{Delay, Method, Request, Response, Result};
 
 use super::{Answer, Hub, Job};
 use crate::error::ApiError;
-use crate::model::{Quake, StationList, Tsunami};
+use crate::model::{Quake, StationList, Tsunami, TsunamiMessage};
 use crate::picture::Wave;
 use crate::route::Route;
 use crate::template;
 use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND};
+use crate::travel::Arrival;
 use crate::tsunami::Warned;
 use crate::upstream::Got;
 use crate::watch::{self, Event, Hook, News, PRESETS, Sent, TSUNAMI_RECENT, Task, Wanted, Watchdog};
@@ -29,8 +31,14 @@ const SEA_WAIT: Ms = 14 * SECOND;
 /// While a warning is this young its map may still come: after these waits it is asked for again.
 const SEA_YOUNG: Ms = 5 * MINUTE;
 const SEA_AGAIN: [Ms; 3] = [3 * SECOND, 4 * SECOND, 5 * SECOND];
+/// How many other messages are looked at for a wider map. Each takes two of the 50 requests a run may make.
+const BESIDE: usize = 4;
 /// Whoever reads a tried tsunami message in a shared channel must not take it for a real one.
 const TRIED: &str = "TEST, not a real warning";
+/// Pictures kept in memory, about 0.3 MB each.
+const MAX_DRAWN: usize = 8;
+/// One without BMKG's map is given for so long, while the map may still come.
+const EARLY_FOR: Ms = 10 * SECOND;
 /// The host may drop files nobody opened for long, so after this a picture is uploaded again.
 const HOSTED_FOR: Ms = 30 * DAY;
 /// Uploads that readers can cause. Pictures for messages do not count.
@@ -45,6 +53,34 @@ struct Hosted {
     shows: String,
     address: String,
     at: Ms,
+}
+
+#[derive(Clone)]
+struct Picture {
+    /// Of which quake, and what it shows.
+    name: String,
+    png: Rc<[u8]>,
+    /// BMKG's map is not on it, but may still come.
+    early: bool,
+    at: Ms,
+}
+
+/// The pictures drawn last. While their host is down, whoever asks gets them from here instead of having them drawn
+/// again.
+#[derive(Default)]
+pub(super) struct Drawn(VecDeque<Picture>);
+
+impl Drawn {
+    fn get(&self, name: &str, now: Ms) -> Option<Picture> {
+        let found = self.0.iter().find(|p| p.name == name)?;
+        (!found.early || now - found.at < EARLY_FOR).then(|| found.clone())
+    }
+
+    fn keep(&mut self, picture: Picture) {
+        self.0.retain(|p| p.name != picture.name);
+        self.0.truncate(MAX_DRAWN - 1);
+        self.0.push_front(picture);
+    }
 }
 
 #[derive(Deserialize)]
@@ -89,7 +125,11 @@ impl Subject {
             out.push_str(&format!(" {} {} {gauges:?}", w.message.wib_id, w.ended));
         }
         if quake.tsunami.is_some() {
-            out.push_str(&format!(" {} {:?}", self.title(), self.number()));
+            out.push_str(&format!(
+                " {} {:?} with arrival times",
+                self.title(),
+                self.number()
+            ));
         } else {
             out.push_str(" and 3 days before");
         }
@@ -103,6 +143,10 @@ impl Subject {
             self.quake.id,
             if self.test { ":test" } else { "" }
         )
+    }
+
+    fn name(&self) -> String {
+        format!("{}:{}", self.key(), self.shows())
     }
 
     fn title(&self) -> &'static str {
@@ -273,32 +317,69 @@ impl Hub {
         (hosted.shows == subject.shows() && crate::now() - hosted.at < HOSTED_FOR).then_some(hosted.address)
     }
 
+    /// BMKG's two maps of a message that the height is read from. None when one is not there, or not yet.
+    async fn maps(&self, message: &TsunamiMessage) -> Option<(Vec<u8>, Vec<u8>)> {
+        let file = |url: &Option<String>| Some(url.as_ref()?.rsplit('/').next()?.to_string());
+        let (height, arrival) = (file(&message.maps.height)?, file(&message.maps.arrival)?);
+        match join(upstream::get_owned(height), upstream::get_owned(arrival)).await {
+            (Got::Found(height), Got::Found(arrival)) => Some((height, arrival)),
+            _ => None,
+        }
+    }
+
     /// BMKG's map of the height, and whether it may still come.
     async fn sea(&self, subject: &Subject) -> (Option<Sea>, bool) {
         let Some(message) = subject.warned.as_ref().map(|w| &w.message) else {
             return (None, false);
         };
-        let file = |url: &Option<String>| Some(url.as_ref()?.rsplit('/').next()?.to_string());
-        let (Some(height), Some(arrival)) = (file(&message.maps.height), file(&message.maps.arrival)) else {
+        if message.maps.height.is_none() || message.maps.arrival.is_none() {
             return (None, false);
-        };
-        let (height, arrival) =
-            futures_util::future::join(upstream::get_owned(height), upstream::get_owned(arrival)).await;
-        match (height, arrival) {
-            (Got::Found(height), Got::Found(arrival)) => {
-                let quake = &subject.quake;
-                let places = [(message.lat, message.lon), (quake.lat, quake.lon)];
-                let sea = Sea::read(&height, &arrival, &places);
-                if sea.is_none() {
-                    worker::console_warn!("{}: unreadable map of the height", message.wib_id);
-                }
-                (sea, false)
-            }
-            _ => (None, true),
         }
+        let Some((height, arrival)) = self.maps(message).await else {
+            return (None, true);
+        };
+        let beside = self.tsunamis.borrow().as_ref().map(|t| t.beside(&message.wib_id));
+        let beside = beside.unwrap_or_default();
+        // some maps were drawn around the epicentre of an earlier or later message
+        let quake = &subject.quake;
+        let mut places = vec![(message.lat, message.lon), (quake.lat, quake.lon)];
+        places.extend(beside.iter().map(|m| (m.lat, m.lon)));
+        let mut sea = Sea::read(&height, &arrival, &places);
+        match &mut sea {
+            None => worker::console_warn!("{}: unreadable map of the height", message.wib_id),
+            Some(sea) if sea.cut => {
+                sea.around = self.wider(&beside, sea, &height, &places).await.map(Box::new)
+            }
+            Some(_) => {}
+        }
+        (sea, false)
     }
 
-    async fn drawn(&self, subject: &Subject, sea: Option<Sea>) -> Option<Vec<u8>> {
+    /// For a map that is cut off: that of another message about the same tsunami which goes on where it ends.
+    async fn wider(
+        &self,
+        beside: &[TsunamiMessage],
+        own: &Sea,
+        height: &[u8],
+        places: &[(f64, f64)],
+    ) -> Option<Sea> {
+        for other in beside.iter().take(BESIDE) {
+            let Some((wide, arrival)) = self.maps(other).await.filter(|maps| maps.0 != height) else {
+                continue;
+            };
+            if let Some(sea) = Sea::read(&wide, &arrival, places).filter(|sea| sea.continues(own)) {
+                return Some(sea);
+            }
+        }
+        None
+    }
+
+    fn kept(&self, subject: &Subject) -> Option<Picture> {
+        self.drawn.borrow().get(&subject.name(), crate::now())
+    }
+
+    /// `comes`: BMKG's map is not there, but may still come.
+    async fn draw(&self, subject: &Subject, sea: Option<Sea>, comes: bool) -> Option<Picture> {
         // without the station list, the picture is only without stations
         let _ = self.load_stations().await;
         let stations = self
@@ -308,34 +389,67 @@ impl Hub {
             .and_then(|text| serde_json::from_str::<StationList>(text).ok())
             .map(|list| list.stations)
             .unwrap_or_default();
+        let from = subject.warned.as_ref().filter(|_| sea.is_some());
         let wave = subject.quake.tsunami.as_ref().map(|_| Wave {
             title: subject.title(),
             number: subject.number(),
             sea,
+            arrival: from.and_then(|w| Arrival::of(w.message.lat, w.message.lon, w.message.mag?)),
             gauges: subject.warned.as_ref().map_or(&[], |w| &w.message.gauges),
         });
         let before = match wave {
             Some(_) => Vec::new(),
             None => self.days_before(&subject.quake).await,
         };
-        picture::draw(&subject.quake, &before, &stations, wave.as_ref())
+        let picture = Picture {
+            name: subject.name(),
+            png: picture::draw(&subject.quake, &before, &stations, wave.as_ref())?.into(),
+            early: comes && subject.is_young(),
+            at: crate::now(),
+        };
+        self.drawn.borrow_mut().keep(picture.clone());
+        Some(picture)
+    }
+
+    /// The picture for its host. It waits for BMKG's map.
+    async fn complete(&self, subject: &Subject) -> Option<Picture> {
+        if let Some(picture) = self.kept(subject).filter(|p| !p.early) {
+            return Some(picture);
+        }
+        let (mut sea, mut comes) = self.sea(subject).await;
+        for time in SEA_AGAIN.into_iter().take_while(|_| subject.is_young()) {
+            if !comes {
+                break;
+            }
+            wait(time).await;
+            (sea, comes) = self.sea(subject).await;
+        }
+        self.draw(subject, sea, comes).await
+    }
+
+    /// The picture as it can be now, for whoever asks while its host is down. Drawn once, however many ask.
+    async fn at_once(self: &Rc<Self>, subject: &Subject) -> Option<Picture> {
+        loop {
+            if let Some(picture) = self.kept(subject) {
+                return Some(picture);
+            }
+            let (hub, subject) = (Rc::clone(self), subject.clone());
+            let drawing = self.start(format!("at once {}", subject.name()), async move {
+                let (sea, comes) = hub.sea(&subject).await;
+                let picture = hub.draw(&subject, sea, comes).await;
+                picture.map(|_| Answer::done()).ok_or(ApiError::Internal)
+            });
+            drawing.await.ok()?;
+        }
     }
 
     /// Draws and uploads once, however many ask. The answer's body is the address.
     fn upload(self: &Rc<Self>, subject: &Subject) -> Job {
         let (hub, subject) = (Rc::clone(self), subject.clone());
-        let (shows, key) = (subject.shows(), subject.key());
-        self.start(format!("{key}:{shows}"), async move {
-            let (mut sea, mut comes) = hub.sea(&subject).await;
-            for time in SEA_AGAIN.into_iter().take_while(|_| subject.is_young()) {
-                if !comes {
-                    break;
-                }
-                wait(time).await;
-                (sea, comes) = hub.sea(&subject).await;
-            }
-            let png = hub.drawn(&subject, sea).await.ok_or(ApiError::Internal)?;
-            let address = upstream::upload(&subject.quake.id, &png).await.map_err(|why| {
+        self.start(subject.name(), async move {
+            let picture = hub.complete(&subject).await.ok_or(ApiError::Internal)?;
+            let uploaded = upstream::upload(&subject.quake.id, &picture.png).await;
+            let address = uploaded.map_err(|why| {
                 worker::console_warn!("picture host: {why}");
                 ApiError::Internal
             })?;
@@ -343,14 +457,14 @@ impl Hub {
                 body: address.as_str().into(),
                 max_age: 0,
             };
-            // one without its map is not kept while the map may still come
-            if !(comes && subject.is_young())
+            // one without its map is not noted while the map may still come
+            if !picture.early
                 && let Ok(text) = serde_json::to_string(&Hosted {
-                    shows,
+                    shows: subject.shows(),
                     address,
                     at: crate::now(),
                 })
-                && let Err(why) = hub.state.storage().put(&key, text).await
+                && let Err(why) = hub.state.storage().put(&subject.key(), text).await
             {
                 worker::console_error!("storage: {why}");
             }
@@ -404,9 +518,8 @@ impl Hub {
                 return respond::elsewhere(&address);
             }
         }
-        let (sea, _) = self.sea(&subject).await;
-        match self.drawn(&subject, sea).await {
-            Some(png) => respond::picture(png),
+        match self.at_once(&subject).await {
+            Some(picture) => respond::picture(&picture.png),
             None => respond::error(ApiError::Internal),
         }
     }
@@ -549,5 +662,40 @@ fn note(ok: bool, note: String) -> Sent {
         at: Some(crate::now()),
         ok,
         note,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture(name: usize, early: bool, at: Ms) -> Picture {
+        Picture {
+            name: name.to_string(),
+            png: Rc::from([]),
+            early,
+            at,
+        }
+    }
+
+    #[test]
+    fn a_picture_without_its_map_is_given_for_a_moment_only() {
+        let mut drawn = Drawn::default();
+        drawn.keep(picture(1, true, 0));
+        assert!(drawn.get("1", EARLY_FOR - 1).is_some_and(|p| p.early));
+        assert!(drawn.get("1", EARLY_FOR).is_none());
+        drawn.keep(picture(1, false, EARLY_FOR));
+        assert!(drawn.get("1", DAY).is_some_and(|p| !p.early));
+        assert!(drawn.get("2", 0).is_none());
+    }
+
+    #[test]
+    fn only_the_last_pictures_stay_in_memory() {
+        let mut drawn = Drawn::default();
+        for name in (0..=MAX_DRAWN).chain([MAX_DRAWN]) {
+            drawn.keep(picture(name, false, 0));
+        }
+        let kept = |name: usize| drawn.get(&name.to_string(), 0).is_some();
+        assert!(!kept(0) && (1..=MAX_DRAWN).all(kept));
     }
 }

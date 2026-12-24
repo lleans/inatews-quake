@@ -28,6 +28,7 @@ mod template;
 mod testing;
 mod time;
 mod towns;
+mod travel;
 mod tsunami;
 mod upstream;
 mod watch;

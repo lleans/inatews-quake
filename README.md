@@ -90,15 +90,21 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
 - **Parsers** (`src/feeds.rs`, `files.rs`, `gfz.rs`, `narrative.rs`) do no I/O and are tested with real files from
   `tests/samples`.
 
-- **Pictures** (`src/picture.rs`) are drawn by the Durable Object in about 50 ms (measured on a laptop), from the
-  public-domain coastline and towns in `src/picture` (made by `tools/picture-data.py`) and the Inter font. They are kept
-  at [qu.ax](https://qu.ax), a free file host, and `/picture.png` leads there. While that host is down or refuses, the
-  API sends the picture itself. Readers can cause at most 60 uploads an hour.
+- **Pictures** (`src/picture.rs`) are drawn by the Durable Object, from the public-domain coastline and towns in
+  `src/picture` (made by `tools/picture-data.py`) and the Inter font. They are kept at [qu.ax](https://qu.ax), a free
+  file host, and `/picture.png` leads there. While that host is down or refuses, the API sends the picture itself: the
+  last 8 stay in memory, so many readers cause one drawing. Readers can cause at most 60 uploads an hour.
 - **The 3 days before** a quake are on its picture as small dots, the older the fainter (the steps are those of the
   website's map). A quake whose days before we do not know in full, or older than 4 weeks, is shown without.
 - **A tsunami's picture** has no such dots, but shows how high the sea may rise, from the two maps BMKG publishes some 10 s after a
   warning (`src/water.rs` reads them as the website does; `SEAS=<folder> cargo test seas` compares the two), BMKG's
-  number of the warning (PD-1, PD-2, ...), and the measured heights once there are any. Without readable maps it is a picture of the quake with the warning as its title.
+  number of the warning (PD-1, PD-2, ...), and the measured heights once there are any. Without readable maps it is a picture of the
+  quake with the warning as its title. BMKG sometimes zooms in so far that the sea runs off its map; then the map of
+  another message of the same tsunami goes on where it ends, if there is one that tells the same.
+- **The lines on it** are where the first wave is at every half hour, by our own calculation and marked so (≈): from NOAA's
+  depths of the sea (ETOPO1, `src/travel/*.png`), BMKG's epicentre and magnitude (`src/travel.rs`, the same steps as the
+  website's; `TIMES=<folder> cargo test as_the_website` compares them). They are minutes off BMKG's own lines, and drawn
+  only where BMKG's model has the sea rise.
 
 ## Watchdog: alerts to webhooks
 
@@ -150,6 +156,11 @@ Limits as published on 2026-12-23. The day below has at least one page connected
 - A poll waits 0.15 to 0.19 s for BMKG (measured from Indonesia); 0.25 s leaves room. Between polls the object is idle
   with hibernatable sockets, which Cloudflare does not bill. If it were billed all day, it would be 86,400 s x 0.128 GB
   = 11,059 GB-s, which still fits.
+- **CPU time and memory**, measured with the built Worker on an M4 laptop on 2026-12-24. Cloudflare's machines are
+  probably slower; its dashboard shows the real times under Observability. Passing a request on takes about 2 ms of the
+  10 a Worker may use. The Durable Object may use 30 s per request: a poll takes up to 25 ms, a quake's picture 60 ms, a
+  tsunami's 210 to 290 ms. Drawing takes 20 MB of the 128. 80 readers of one picture at once, while its host is down,
+  took 0.6 s and no more memory.
 - **Viewers.** Polling leaves 82,720 Durable Object requests. A visit costs about 5 (list, socket, one quake, its
   arrivals, station history; one more for the tsunami page), so the limit is about 16,500 visits a day. Outgoing
   messages are free. Incoming ones count 1 for 20: a page that sends a ping every 30 s all day costs 144.

@@ -64,6 +64,6 @@ print(len(towns), "towns")
 
 for weight in ("Regular", "Bold"):
     subprocess.run([
-        "pyftsubset", str(fonts / f"Inter-{weight}.ttf"), "--unicodes=U+20-7E,U+A0-FF,U+2013,U+2014,U+2018,U+2019,U+2026",
+        "pyftsubset", str(fonts / f"Inter-{weight}.ttf"), "--unicodes=U+20-7E,U+A0-FF,U+2013,U+2014,U+2018,U+2019,U+2026,U+2248",
         "--layout-features=", "--no-hinting", "--name-IDs=", f"--output-file={out / f'Inter-{weight}.ttf'}",
     ], check=True)
