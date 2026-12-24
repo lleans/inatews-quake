@@ -279,6 +279,75 @@ fn the_messages_beside_one_come_nearest_first() {
     assert!(near("20200101000000").is_empty());
 }
 
+/// Name and height of each gauge that a message to the owner knows of.
+fn measured(t: &Tsunamis, id: &str) -> Vec<(String, f64)> {
+    let gauges = t.about(&[id.into()]).unwrap().message.gauges;
+    gauges.into_iter().map(|g| (g.name, g.height)).collect()
+}
+
+#[test]
+fn a_gauge_that_bmkg_does_not_repeat_still_counts() {
+    // October 2025: Essang had the highest from the first measurement on, but the next two messages left it out
+    let mut t = Tsunamis::default();
+    let mut course = Vec::new();
+    for id in [
+        "20251010085144",
+        "20251010093608",
+        "20251010101057",
+        "20251010111622",
+        "20251010124436",
+        "20251010132510",
+    ] {
+        t.add(read(&one(id)), 1);
+        let all = measured(&t, id);
+        let heights: Vec<f64> = all.iter().map(|(_, height)| *height).collect();
+        course.push((all.first().map(|(name, _)| name.clone()), heights));
+    }
+    let essang = |heights: &[f64]| (Some("ESSANG".to_string()), heights.to_vec());
+    assert_eq!(
+        course,
+        [
+            (None, vec![]),
+            essang(&[0.17]),
+            essang(&[0.17, 0.11, 0.05, 0.05]),
+            essang(&[0.17, 0.16, 0.11, 0.1, 0.05, 0.05, 0.05]),
+            essang(&[0.17, 0.16, 0.13, 0.11, 0.1, 0.05, 0.05, 0.05]),
+            essang(&[0.17, 0.16, 0.13, 0.11, 0.1, 0.05, 0.05, 0.05]),
+        ]
+    );
+    // each message is still given out as BMKG sent it
+    let october = answer(&t, now())["events"][0].clone();
+    let listed = october["messages"].as_array().unwrap().iter();
+    assert_eq!(
+        listed.map(|m| count(m, "gauges")).collect::<Vec<_>>(),
+        [0, 8, 3, 3, 1, 0]
+    );
+}
+
+#[test]
+fn of_one_gauge_the_newest_entry_counts() {
+    // the two messages of October in which Essang is alone, and three others are listed
+    let first = one("20251010093608");
+    let second = one("20251010101057").replace("MELONGUANE", "ESSANG");
+    let after = |second: &str| {
+        let mut t = Tsunamis::default();
+        t.add(read(&first), 1);
+        t.add(read(second), 2);
+        measured(&t, "20251010101057")
+    };
+    let row = |name: &str, height| (name.to_string(), height);
+    // BMKG put it right, here to a lower value
+    let three = [row("ESSANG", 0.11), row("BEO", 0.05), row("GANALO", 0.05)];
+    assert_eq!(after(&second), three);
+    // listed twice in one message: the higher
+    let twice = after(&second.replace("GANALO", "ESSANG"));
+    assert_eq!(twice, three[..2]);
+    // two are equally high: the one of the newer message is named
+    let equal = one("20251010101057").replacen("<height>0.11<", "<height>0.17<", 1);
+    let names: Vec<String> = after(&equal).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names, ["MELONGUANE", "ESSANG", "BEO", "GANALO"]);
+}
+
 #[test]
 fn an_event_keeps_its_id_when_an_older_message_turns_up() {
     let mut t = Tsunamis::default();

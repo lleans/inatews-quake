@@ -24,6 +24,7 @@ Address: `https://api-quake.lleans.dev`. Try them all at [`/docs`](https://api-q
 | `/v1/live` | WebSocket: new and revised quakes as they come |
 
 Times are UTC, distances and depths km. `null` means BMKG has not published the value; the API never guesses.
+`HEAD` works wherever `GET` does.
 [`static/openapi.yaml`](static/openapi.yaml) describes every field.
 
 ```sh
@@ -60,11 +61,13 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
 - **Polling** (`src/schedule.rs`). While a page is connected: BMKG's newest quake and newest alert every 5 s, the 7-day
   list every 15 s, the alert lists every 30 s. With nobody connected: every 20 s, 1 min and 2 min; every 10 s, 30 s and 1 min when the
   owner has an alert on. All requests are
-  conditional, so an unchanged file is a 304 without a body.
+  conditional, so an unchanged file is a 304 without a body. The source counts as late after 30 s and as down after
+  2 min without a good answer for either of the first two files: without the alerts we could miss a tsunami warning.
   Measured on 2026-12-23: nine changes of the newest-quake file reached a connected client 0.15 to 4.9 s after BMKG
   uploaded them.
-- **Merging** (`src/catalog.rs`). A quake from the lists and an alert are the same quake when they are at most 5 minutes
-  and 150 km apart. A newer file wins, going by its upload time. Bad, empty or older files change nothing.
+- **Merging** (`src/catalog.rs`). A quake from the lists and an alert are the same quake when they are at most 1 minute
+  and 150 km apart. An alert that comes before its quake is listed, as a first tsunami warning can, is a quake of its
+  own until then. A newer file wins, going by its upload time. Bad, empty or older files change nothing.
 - **Withdrawn quakes** are removed when two versions of the 7-day list lack them. That list has reviewed quakes only, so
   a quake it has never had is kept for 6 hours. A list that lost half of its quakes is not believed.
 - **Small quakes** (`src/month.rs`). The live list holds every quake for 8 days and those from M4.5, or with an alert,
@@ -78,8 +81,10 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
   At most 4 lists are asked for per poll, next to the polling and not on behalf of a request. An id is asked for every
   5 minutes in the first 6 hours, hourly for 2 days, daily for 30 days, then never again. Lists of one quake are joined
   by the same rule as above and the newest upload is used. What was read stays, also after BMKG drops the quake. The
-  answer is prepared when something changes and stored. On 2026-12-23 the first fill took about 3 minutes: 158 ids, 49
-  lists, 42 quakes, 544 stations, 1,299 readings, 110 KB (35 KB compressed).
+  answer is prepared when something changes and stored. Distances are our own, from the epicentre: BMKG's lists have
+  those to the nearest part of the fault for a great quake, and at times those from an earlier position. On 2026-12-23
+  the first fill took about 3 minutes: 158 ids, 49 lists, 42 quakes, 544 stations, 1,299 readings, 110 KB (35 KB
+  compressed).
 - **Tsunamis** (`src/tsunami.rs`) come from the warning messages of files that are polled anyway: BMKG's list of the
   last 30, and the newest alert, which has a message up to 30 s earlier. Messages at most 1 minute and 200 km apart are
   one event. The newest message decides its state: only a closing message (PD-4) ends it, and 24 hours of silence make
@@ -123,13 +128,17 @@ openssl rand -hex 24   # then Cloudflare dashboard > this Worker > Settings > Va
 | `POST /v1/watchdog/preview` | What a message template gives: exactly what the test sends |
 
 - **When** (`src/watch.rs`). BMKG is asked every 10 s while an alert is on, every 5 s while a page is open. A quake is
-  told once per alert, when it is at most 30 minutes old. A tsunami is followed for a day: the first warning, a higher
-  level, the first measurements and a clearly higher one (0.2 m and a quarter more), and the end. What is to be sent
-  is stored first, so a restart loses nothing; in rare cases that means a message comes twice.
-- **Retries.** No answer, 429 and 5xx are tried again after 10 s, 30 s, 2 min and 10 min. Other refusals are final.
+  told once per alert, when it is at most 30 minutes old and came after the alert was made. A tsunami is followed for a
+  day: the first warning, a higher level, the first measurements and a clearly higher one (0.2 m and a quarter more),
+  and the end. A warning in force is told however late it comes, also by an alert that is made after it. BMKG does not
+  repeat every gauge in every message, so what was measured is all it has listed so far. What is to be sent is stored
+  first, so a restart loses nothing; in rare cases that means a message comes twice.
+- **Retries.** No answer, 429 and 5xx are tried again after 10 s, 30 s, 2 min and 10 min. Other refusals are final. What
+  still waits is dropped when there is newer news of the same tsunami, or when the alert is switched off.
 - **Messages** (`src/template.rs`) are JSON with `{{ values }}`, `{% if %}` and `{% for %}`. This is a small language of
   its own that can only read the quake's values: it has no functions, assignments, files or requests, and its length,
-  depth, steps and output are limited. If a message fails when it counts, a standard one is sent instead.
+  depth, steps and output are limited. If a message fails when it counts, a standard one is sent instead. BMKG's
+  headline is cut at 500 characters: it names every gauge, and Telegram takes 1,024 for all of the text.
 - **Addresses** of webhooks are secrets. They are stored, never given out again, never logged, https only, and redirects
   are not followed.
 - **Not an early warning.** BMKG's first figures come about 2 minutes after a quake, small ones later.

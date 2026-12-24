@@ -1,9 +1,11 @@
 //! The owner's area alerts: which quakes they match, what was told, and what still has to be sent. No I/O.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::model::Quake;
+use crate::model::{Quake, Tsunami};
 use crate::template;
 use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND, format as iso_text, iso_opt};
 use crate::towns::{km, nearest};
@@ -13,11 +15,14 @@ const MAX_WATCHES: usize = 20;
 const MAX_HOOKS: usize = 3;
 const MAX_ADDRESS: usize = 500;
 const MAX_NAME: usize = 60;
+/// BMKG names every gauge in its headline, which can take over 1,000 characters. Telegram refuses a picture's text of
+/// more than 1,024, and the rest of ours can take 430.
+const MAX_HEADLINE: usize = 500;
 /// How far "near" reaches, as on the website.
 const NEAR_KM: f64 = 300.0;
-/// Older quakes that BMKG adds late are not worth an alarm.
+/// Older quakes that BMKG adds late are not worth an alarm, unless its tsunami warning is in force.
 const RECENT: Ms = 30 * MINUTE;
-/// Tsunami messages for a quake that was already told. A warning can last most of a day.
+/// For everything about a tsunami. A warning can last most of a day.
 pub const TSUNAMI_RECENT: Ms = DAY;
 /// A new highest measurement is news when it is this many metres and this many times higher than the last one told.
 const HIGHER: (f64, f64) = (0.2, 1.25);
@@ -100,7 +105,7 @@ pub struct Watch {
     pub min_mag: f64,
     pub on: bool,
     pub hooks: Vec<Hook>,
-    /// Quakes first seen before this are no news to it: it was made, moved or switched on then.
+    /// Quakes first seen before this are no news to it: it was made, moved or switched on then. A warning in force is.
     since: Ms,
 }
 
@@ -163,7 +168,7 @@ pub const EXPECTED: [&str; 3] = ["under 0.5 m", "0.5\u{2013}3 m", "over 3 m"];
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Told {
     watch: String,
-    /// All ids of the quake: BMKG lists one under several, and they arrive one after the other.
+    /// All ids of the quake and of its tsunami: BMKG lists one under several, and they arrive one after the other.
     ids: Vec<String>,
     at: Ms,
     tsunami: bool,
@@ -176,11 +181,17 @@ struct Told {
     ended: bool,
 }
 
+/// Whether BMKG's warning is there and has not ended. The message that ends it can be at another entry of the quake.
+fn in_force(quake: &Quake, warned: Option<&Warned>) -> bool {
+    let ended = |t: &Tsunami| warned.map_or(t.ended, |w| w.ended);
+    quake.tsunami.as_ref().is_some_and(|t| !ended(t))
+}
+
 impl Told {
     /// What there is to say now that was not said yet. It counts as said from here on.
     fn news(&mut self, quake: &Quake, warned: Option<&Warned>) -> Option<News> {
-        let ended = quake.tsunami.as_ref()?.ended;
-        if ended {
+        quake.tsunami.as_ref()?;
+        if !in_force(quake, warned) {
             let news = self.tsunami && !self.ended;
             self.ended = true;
             return news.then_some(News::Ended);
@@ -210,6 +221,7 @@ impl Told {
 pub struct Task {
     pub watch: String,
     pub hook: String,
+    /// One of its ids. About a tsunami that of BMKG's newest message, which stays when the quake gets another.
     pub quake: String,
     pub event: Event,
     #[serde(default)]
@@ -230,14 +242,25 @@ pub fn is_id(id: &str) -> bool {
     (8..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+/// The host of an https address, and the port if it names one.
+fn server(address: &str) -> Option<(&str, Option<&str>)> {
+    let (scheme, rest) = address.split_once("://")?;
+    let server = rest.split(['/', '?', '#']).next()?;
+    let with_port = server.split_once(':').map(|(host, port)| (host, Some(port)));
+    scheme
+        .eq_ignore_ascii_case("https")
+        .then(|| with_port.unwrap_or((server, None)))
+}
+
 /// Only https and a plain host name. A Worker cannot reach private networks; this also refuses typing mistakes.
 fn is_address(address: &str) -> bool {
-    let Some(rest) = address.strip_prefix("https://") else {
+    let Some((host, port)) = server(address) else {
         return false;
     };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let is_port = |p: &str| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok_and(|p| p > 0);
     address.len() <= MAX_ADDRESS
         && address.bytes().all(|b| b.is_ascii_graphic())
+        && port.is_none_or(is_port)
         && host.contains('.')
         && host.bytes().any(|b| b.is_ascii_alphabetic())
         && host
@@ -285,7 +308,9 @@ impl Watchdog {
             let address = match (hook.address, before) {
                 (Some(new), _) if is_address(new.trim()) => new.trim().to_string(),
                 (None, Some(before)) => before.address.clone(),
-                _ => return Err(format!("Webhook {n}: the address must start with https://.")),
+                _ => {
+                    return Err(format!("Webhook {n}: this is not a complete https:// address."));
+                }
             };
             for sample in samples {
                 if let Err(why) = template::message(&hook.template, sample) {
@@ -311,6 +336,9 @@ impl Watchdog {
             on: wanted.on,
             hooks,
         };
+        if !watch.on {
+            self.tasks.retain(|t| t.watch != id);
+        }
         match self.watches.iter_mut().find(|w| w.id == id) {
             Some(place) => *place = watch,
             None => self.watches.push(watch),
@@ -334,18 +362,25 @@ impl Watchdog {
         now: Ms,
     ) -> bool {
         self.told.retain(|t| now - t.at < DAY);
-        let before = self.tasks.len();
+        let mut added = false;
         for quake in quakes {
-            let ids = || std::iter::once(&quake.id).chain(&quake.wib_ids);
             let warned = quake.tsunami.as_ref().and_then(|_| warned(quake));
+            let ids: BTreeSet<&String> = std::iter::once(&quake.id)
+                .chain(&quake.wib_ids)
+                .chain(warned.iter().flat_map(|w| &w.ids))
+                .collect();
             for watch in self.watches.iter().filter(|w| w.on) {
+                // when the list has a quake twice, both can have been told before the warning
                 let told = self
                     .told
                     .iter_mut()
-                    .find(|t| t.watch == watch.id && ids().any(|id| t.ids.contains(id)));
+                    .filter(|t| t.watch == watch.id && t.ids.iter().any(|id| ids.contains(id)))
+                    .max_by_key(|t| t.tsunami);
+                let mut unwarned = Vec::new();
                 let (event, news) = match told {
                     Some(told) => {
-                        let new: Vec<String> = ids().filter(|id| !told.ids.contains(id)).cloned().collect();
+                        let new = ids.iter().filter(|id| !told.ids.contains(id));
+                        let new: Vec<String> = new.map(|id| id.to_string()).collect();
                         told.ids.extend(new);
                         if now - quake.time > TSUNAMI_RECENT {
                             continue;
@@ -353,12 +388,22 @@ impl Watchdog {
                         let Some(news) = told.news(quake, warned.as_ref()) else {
                             continue;
                         };
+                        // what still waits would come after this, and this says all of it
+                        let late = |t: &mut Task| t.watch == watch.id && told.ids.contains(&t.quake);
+                        let late = self.tasks.extract_if(.., late);
+                        let first = late.filter(|t| t.event == Event::Tsunami && t.news == News::First);
+                        unwarned.extend(first.map(|t| t.hook));
                         (Event::Tsunami, news)
                     }
                     None => {
+                        let age = now - quake.time;
+                        let new = if in_force(quake, warned.as_ref()) {
+                            age <= TSUNAMI_RECENT
+                        } else {
+                            age <= RECENT && quake.first_seen >= watch.since
+                        };
                         // one without a magnitude is looked at again when BMKG adds it
-                        if now - quake.time > RECENT
-                            || quake.first_seen < watch.since
+                        if !new
                             || quake.mag.is_none_or(|m| m < watch.min_mag)
                             || !watch.area.contains((quake.lat, quake.lon))
                         {
@@ -366,7 +411,7 @@ impl Watchdog {
                         }
                         let mut told = Told {
                             watch: watch.id.clone(),
-                            ids: ids().cloned().collect(),
+                            ids: ids.iter().map(|id| id.to_string()).collect(),
                             at: now,
                             tsunami: false,
                             step: 0,
@@ -378,32 +423,39 @@ impl Watchdog {
                         news.map_or((Event::Quake, News::First), |news| (Event::Tsunami, news))
                     }
                 };
+                let id = match &warned {
+                    Some(warned) if event == Event::Tsunami => &warned.message.wib_id,
+                    _ => &quake.id,
+                };
                 self.tasks.extend(watch.hooks.iter().map(|hook| Task {
                     watch: watch.id.clone(),
                     hook: hook.id.clone(),
-                    quake: quake.id.clone(),
+                    quake: id.clone(),
                     event,
-                    news,
+                    // "Warning raised" must not be the first that a channel hears of it
+                    news: if news != News::Ended && unwarned.contains(&hook.id) {
+                        News::First
+                    } else {
+                        news
+                    },
                     tries: 0,
                     at: now,
                 }));
+                added = true;
             }
         }
-        self.tasks.len() > before
+        added
     }
 
     pub fn has_due(&self, now: Ms) -> bool {
         self.tasks.iter().any(|t| t.at <= now)
     }
 
-    /// Takes nothing away: a task leaves when `done` hears how it went.
+    /// Tsunamis first, as many quakes can come at once. Takes nothing away: a task leaves when `done` hears how it went.
     pub fn due(&self, now: Ms) -> Vec<Task> {
-        self.tasks
-            .iter()
-            .filter(|t| t.at <= now)
-            .take(PER_ROUND)
-            .cloned()
-            .collect()
+        let mut due: Vec<&Task> = self.tasks.iter().filter(|t| t.at <= now).collect();
+        due.sort_by_key(|t| t.event == Event::Quake);
+        due.into_iter().take(PER_ROUND).cloned().collect()
     }
 
     /// `again`: whether another attempt can help.
@@ -429,7 +481,7 @@ impl Watchdog {
     /// For the owner's page. An address holds the key to its channel, so only its host and end are shown.
     pub fn shown(&self) -> Value {
         let hook = |h: &Hook| {
-            let host = h.address.trim_start_matches("https://").split('/').next();
+            let host = server(&h.address).map(|(host, _)| host);
             let end = h.address.get(h.address.len().saturating_sub(4)..);
             json!({
                 "id": h.id, "template": h.template, "last": h.last,
@@ -467,12 +519,8 @@ pub const PRESETS: [(&str, &str); 4] = [
 
 /// The message for this address that is known to work.
 pub fn standard(address: &str) -> &'static str {
-    let host = address
-        .trim_start_matches("https://")
-        .split('/')
-        .next()
-        .unwrap_or_default();
-    let name = match host {
+    let host = server(address).map(|(host, _)| host.to_ascii_lowercase());
+    let name = match host.unwrap_or_default().as_str() {
         "discord.com" | "discordapp.com" | "ptb.discord.com" | "canary.discord.com" => "Discord",
         "hooks.slack.com" => "Slack",
         _ => "JSON",
@@ -547,6 +595,16 @@ fn gauge_name(name: &str) -> String {
     place.chars().map(letter).collect()
 }
 
+/// BMKG's headline, cut after a word when it is too long.
+fn headline(text: &str) -> String {
+    let Some((end, _)) = text.char_indices().nth(MAX_HEADLINE) else {
+        return text.into();
+    };
+    let start = text.get(..end).unwrap_or(text);
+    let words = start.rsplit_once(' ').map_or(start, |(words, _)| words);
+    format!("{}…", words.trim_end_matches([' ', ',']))
+}
+
 /// What a template sees as `tsunami`.
 fn tsunami(quake: &Quake, warned: Option<&Warned>, news: News) -> Option<Value> {
     let message = quake.tsunami.as_ref()?;
@@ -554,7 +612,7 @@ fn tsunami(quake: &Quake, warned: Option<&Warned>, news: News) -> Option<Value> 
     let measured = warned.and_then(Warned::highest);
     Some(json!({
         "news": news.title(),
-        "headline": message.headline,
+        "headline": headline(&message.headline),
         "subject": message.subject,
         "expected": expected,
         "measured": measured.map(|g| format!("{:.2} m at {}", g.height, gauge_name(&g.name))),

@@ -44,7 +44,7 @@ createServer(async (req, res) => {
       return res.end(JSON.stringify({ success: png, files: png ? [{ url: `https://qu.ax/pic${posts.length}` }] : [] }));
     }
     if (name === 'hook/moves') { res.statusCode = 302; res.setHeader('location', '/hook/elsewhere'); return res.end(); }
-    res.statusCode = name === 'hook/gone' ? 404 : name === 'hook/shaky' && !tries ? 503 : 204;
+    res.statusCode = name === 'hook/gone' ? 404 : name.startsWith('hook/shaky') && !tries ? 503 : 204;
     return res.end();
   }
   if (name.startsWith('dc/pic')) { res.setHeader('content-type', pictures === 'page' ? 'text/html' : 'image/png'); return res.end(); }

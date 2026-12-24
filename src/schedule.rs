@@ -104,11 +104,15 @@ pub struct FeedState {
     /// Upload time of the newest version used.
     pub version: i64,
     asked_at: Ms,
+    /// The last good answer, also one that says "unchanged".
+    ok_at: Option<Ms>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Poller {
     feeds: BTreeMap<Feed, FeedState>,
+    /// Stands for `ok_at` in what was stored before there was one, so that the update does not look like an outage.
+    /// It is not renewed: a file that cannot be read from then on is late, and then down.
     last_ok: Option<Ms>,
     /// When to look for station lists again. 0: now.
     #[serde(default)]
@@ -147,23 +151,23 @@ impl Poller {
         self.feeds.remove(&feed);
     }
 
-    /// BMKG gave a good answer. The newest-quake file alone decides the status: it is what the page is about.
+    /// BMKG gave a good answer.
     pub fn answered(&mut self, feed: Feed, now: Ms) {
-        if feed == Feed::NewestQuake {
-            self.last_ok = Some(now);
-        }
+        self.feeds.entry(feed).or_default().ok_at = Some(now);
     }
 
+    /// Goes by the newest quake and the newest alert, whichever was read longer ago: without the first a page misses
+    /// quakes, without the second it cannot say that there is no tsunami warning.
     pub fn status(&self, now: Ms) -> SourceStatus {
-        let state = match self.last_ok.map(|at| now - at) {
+        let ok_at = |feed| self.feeds.get(&feed).and_then(|s| s.ok_at).or(self.last_ok);
+        // never is the oldest of all
+        let last_ok_at = ok_at(Feed::NewestQuake).min(ok_at(Feed::NewestAlert));
+        let state = match last_ok_at.map(|at| now - at) {
             Some(age) if age <= LATE_AFTER => SourceState::Ok,
             Some(age) if age <= DOWN_AFTER => SourceState::Late,
             _ => SourceState::Down,
         };
-        SourceStatus {
-            state,
-            last_ok_at: self.last_ok,
-        }
+        SourceStatus { state, last_ok_at }
     }
 }
 
@@ -221,13 +225,17 @@ mod tests {
     fn status_by_age_of_the_last_good_answer() {
         let mut p = Poller::default();
         assert_eq!(p.status(T0).state, SourceState::Down);
-        p.answered(Feed::Week, T0);
+        for feed in Feed::ALL {
+            if feed != Feed::NewestAlert {
+                p.answered(feed, T0 + 5 * SECOND);
+            }
+        }
         assert_eq!(
-            p.status(T0).state,
+            p.status(T0 + 5 * SECOND).state,
             SourceState::Down,
-            "only the newest-quake file counts"
+            "whether there is a warning is not known"
         );
-        p.answered(Feed::NewestQuake, T0);
+        p.answered(Feed::NewestAlert, T0);
         let at = |s: i64| p.status(T0 + s * SECOND).state;
         assert_eq!(
             [at(0), at(30), at(31), at(120), at(121)],
@@ -239,6 +247,61 @@ mod tests {
                 SourceState::Down
             ]
         );
-        assert_eq!(p.status(T0 + DAY).last_ok_at, Some(T0));
+        assert_eq!(p.status(T0 + DAY).last_ok_at, Some(T0), "the older of the two");
+        p.answered(Feed::NewestAlert, T0 + DAY);
+        assert_eq!(p.status(T0 + DAY).last_ok_at, Some(T0 + 5 * SECOND));
+    }
+
+    #[test]
+    fn normal_answers_never_look_late() {
+        use Feed::{NewestAlert, NewestQuake};
+        for pace in [Pace::Active, Pace::Watch, Pace::Idle] {
+            let mut p = Poller::default();
+            let mut asked = T0;
+            for round in 0..60 {
+                assert!(p.take_due(asked, pace).len() >= 2);
+                // one comes at once and the other just before it would be given up, now this, now that
+                let (soon, late) = (asked + SECOND / 10, asked + NewestAlert.timeout());
+                let (first, second) = if round % 2 == 0 {
+                    (NewestQuake, NewestAlert)
+                } else {
+                    (NewestAlert, NewestQuake)
+                };
+                p.answered(first, soon);
+                let before = p.status(late).state;
+                assert!(round == 0 || before == SourceState::Ok, "{pace:?}, round {round}");
+                p.answered(second, late);
+                assert_eq!(p.status(late).state, SourceState::Ok);
+                // an alarm can come a little late
+                asked += pace.every() + round % 3 * SECOND;
+            }
+        }
+    }
+
+    #[test]
+    fn a_state_from_before_alerts_counted_holds_for_a_moment() {
+        let mut p: Poller = serde_json::from_value(serde_json::json!({
+            "feeds": { "NewestQuake": { "etag": null, "version": 1, "asked_at": T0 },
+                "NewestAlert": { "etag": null, "version": 1, "asked_at": T0 } },
+            "last_ok": T0,
+        }))
+        .unwrap();
+        // from here on only the quakes can be read
+        let mut state = |s: i64| {
+            p.answered(Feed::NewestQuake, T0 + s * SECOND);
+            p.status(T0 + s * SECOND).state
+        };
+        assert_eq!(
+            [state(5), state(30), state(35), state(120), state(125)],
+            [
+                SourceState::Ok,
+                SourceState::Ok,
+                SourceState::Late,
+                SourceState::Late,
+                SourceState::Down
+            ]
+        );
+        p.answered(Feed::NewestAlert, T0 + 125 * SECOND);
+        assert_eq!(p.status(T0 + 125 * SECOND).state, SourceState::Ok);
     }
 }

@@ -1,6 +1,7 @@
 // The owner's alerts in the built Worker, against fake-bmkg.mjs. Started by `test.sh watchdog`.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { connect } from 'node:net';
 
 const API = 'http://127.0.0.1:8791';
 const FAKE = 'http://127.0.0.1:9901';
@@ -18,6 +19,13 @@ const ask = async (method, path, body, key = KEY) => {
   try { json = JSON.parse(bytes); } catch { /* a picture */ }
   return { status: res.status, headers: res.headers, bytes, json, text: bytes.toString(), ms: Date.now() - t };
 };
+/** All that comes back for HEAD. fetch would hide a body. */
+const head = (path) => new Promise((resolve) => {
+  let all = '';
+  const socket = connect(new URL(API).port, '127.0.0.1');
+  socket.on('data', (d) => { all += d; }).on('close', () => resolve(all));
+  socket.write(`HEAD ${path} HTTP/1.1\r\nHost: api\r\nAuthorization: Bearer ${KEY}\r\nConnection: close\r\n\r\n`);
+});
 const put = (name, value) => fetch(`${FAKE}/${name}`, { method: 'PUT', body: Buffer.isBuffer(value) ? value : JSON.stringify(value) });
 const posts = async (name) => (await (await fetch(`${FAKE}/posts`)).json()).filter((p) => p.name === name);
 const until = async (test, seconds) => {
@@ -89,6 +97,10 @@ try {
   const plain = await ask('OPTIONS', '/v1/quakes', null, '');
   check('browsers may send it, there only', flight.headers.get('access-control-allow-methods').includes('PUT')
     && flight.headers.get('access-control-allow-headers').includes('Authorization') && !plain.headers.get('access-control-allow-methods').includes('PUT'));
+  const heads = await Promise.all(['/v1/quakes', '/v1/watchdog'].map(async (path) => [await ask('GET', path), await head(path)]));
+  check('HEAD answers like GET, without the body', plain.headers.get('access-control-allow-methods').includes('HEAD') && heads.every(([get, bare]) =>
+    bare.startsWith(`HTTP/1.1 ${get.status} `) && bare.toLowerCase().includes(`content-type: ${get.headers.get('content-type')}`) && bare.endsWith('\r\n\r\n')),
+  heads.map(([get, bare]) => `${get.status}, ${get.bytes.length} bytes and ${bare.length - bare.indexOf('\r\n\r\n') - 4}`).join(' | '));
   const empty = await ask('GET', '/v1/watchdog');
   check('no alerts yet, but presets and a sample', empty.json.alerts.length === 0 && empty.json.presets.length === 4 && typeof empty.json.sample.mag === 'number');
 
@@ -195,7 +207,8 @@ try {
   await ask('DELETE', '/v1/watchdog/alert009');
 
   console.log('a map that is cut off'); // those of 10 October 2025, off Mindanao
-  await save({ ...alert([{ id: 'hook0010', address: 'https://hook.test/hook/far', template: guarded }]), name: 'North', area: { kind: 'box', west: 125, south: 5, east: 129, north: 9 } }, 'alert010');
+  const north = (name) => ({ ...alert([{ id: 'hook0010', address: `https://hook.test/hook/${name}`, template: guarded }]), area: { kind: 'box', west: 125, south: 5, east: 129, north: 9 } });
+  await save(north('far'), 'alert010');
   const mindanao = { level: 'WASPADA', at: '126.83,7.23', area: '270 km BaratLaut MELONGUANE-SULUT' };
   const wide = await warning('PD-1', { ...mindanao, maps: '20251010085144' });
   const far = async (n) => until(async () => (await posts('hook/far')).length >= n, 32);
@@ -221,6 +234,20 @@ try {
   await fetch(`${FAKE}/pictures/ok`);
   check('and the host gets it once it is back', (await ask('GET', page, null, '')).status === 302 && await reads() === drawnOnce);
   await ask('DELETE', '/v1/watchdog/alert010');
+
+  console.log('an alert that is made during a warning, with a webhook that refuses it at first');
+  const during = north('during');
+  during.hooks.push({ id: 'hook0011', address: 'https://hook.test/hook/shaky-too', template: guarded });
+  const heard = async (name) => (await posts(name)).map((p) => JSON.parse(p.body).news).join();
+  await save(during, 'alert011');
+  await until(async () => (await posts('hook/shaky-too')).length, 5);
+  await save(during, 'alert011');
+  await warning('PD-4', { ...mindanao, level: null, maps: '20251010132510' });
+  await until(async () => (await posts('hook/shaky-too')).length === 2, 32);
+  await sleep(12000); // the refused one would come again by now
+  check('it hears of it at once, and once', await heard('hook/during') === 'Tsunami warning,Warning ended', await heard('hook/during'));
+  check('nothing older comes after the end', await heard('hook/shaky-too') === 'Tsunami warning,Warning ended', await heard('hook/shaky-too'));
+  await ask('DELETE', '/v1/watchdog/alert011');
 
   console.log('changes');
   const renamed = await save(alert([{ id: 'hook0001', template: mine }, hook(4, 'moves')], { name: 'Banda 2' }));

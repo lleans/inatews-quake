@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Placed, gap};
 use crate::model::{HistoryQuake, HistoryReading, PlaceLang, StationHistory, StationPast};
+use crate::parse::round;
 use crate::time::{DAY, HOUR, MINUTE, Ms, parse_wib_id};
+use crate::towns::km;
 
 /// Lists asked for in one round, so that the backfill stays gentle.
 pub const PER_ROUND: usize = 4;
@@ -31,7 +33,6 @@ pub struct Shaken {
     pub name: String,
     pub lat: f64,
     pub lon: f64,
-    pub km: Option<f64>,
     pub mmi: Option<u8>,
     pub pga: Option<f64>,
 }
@@ -153,13 +154,14 @@ impl History {
                     place: report.place.clone(),
                     place_lang: PlaceLang::Id,
                     open: false,
+                    at: (report.lat, report.lon),
                 });
                 Some((quake, report))
             })
             .collect();
         rows.sort_by_key(|(quake, _)| std::cmp::Reverse(quake.time));
         let mut stations: BTreeMap<String, StationPast> = BTreeMap::new();
-        for (index, (_, report)) in rows.iter().enumerate() {
+        for (index, (quake, report)) in rows.iter().enumerate() {
             for s in &report.stations {
                 // the first list to name a station is the newest, so its name and place are kept
                 let station = stations.entry(s.code.clone()).or_insert_with(|| StationPast {
@@ -172,7 +174,7 @@ impl History {
                     quake: index,
                     mmi: s.mmi,
                     pga: s.pga,
-                    km: s.km,
+                    km: round(km(quake.at, (s.lat, s.lon)), 1),
                 });
             }
         }
@@ -294,6 +296,7 @@ mod tests {
             place: "Sumbawa Region, Indonesia".into(),
             place_lang: PlaceLang::En,
             open: true,
+            at: (0.0, 0.0),
         };
         // an older list's id is enough to know the quake
         let known = [
@@ -310,6 +313,20 @@ mod tests {
             ("20250919011950", false),
         ] {
             assert!(got.contains(&expected), "{got:?}");
+        }
+    }
+
+    #[test]
+    fn distances_are_from_the_heading_when_the_quake_is_not_known() {
+        // stored when BMKG's own distances were still kept
+        let stored = r#"{"lists":{"20260815064918":{"version":4,"report":{"time":1786744704000,"lat":-8.41,
+            "lon":121.39,"mag":7.7,"depth":15.0,"place":"30 km TimurLaut MBAY-NAGEKEO-NTT","stations":[{"code":"RNFM",
+            "name":"Riung, Ngada","lat":-8.429,"lon":121.026,"km":26.51,"mmi":6,"pga":340.8822}]}}},
+            "catalogue":["20260815064918"],"asked":{"20260815064918":1798000000000}}"#;
+        let old: History = serde_json::from_str(stored).unwrap();
+        for h in [old, filled()] {
+            let answer = serde_json::to_value(unknown(&h)).unwrap();
+            assert_eq!(answer["stations"]["RNFM"]["readings"][0]["km"], 40.1);
         }
     }
 

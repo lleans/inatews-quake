@@ -87,10 +87,13 @@ pub fn elsewhere(address: &str) -> Result<Response> {
 pub fn preflight(for_owner: bool) -> Result<Response> {
     let headers = headers(NO_STORE)?;
     if for_owner {
-        headers.set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS")?;
+        headers.set(
+            "Access-Control-Allow-Methods",
+            "GET, HEAD, PUT, POST, DELETE, OPTIONS",
+        )?;
         headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type")?;
     } else {
-        headers.set("Access-Control-Allow-Methods", "GET, OPTIONS")?;
+        headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")?;
     }
     headers.set("Access-Control-Max-Age", "86400")?;
     Ok(Response::empty()?.with_status(204).with_headers(headers))

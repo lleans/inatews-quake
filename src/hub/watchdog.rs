@@ -45,7 +45,8 @@ const HOSTED_FOR: Ms = 30 * DAY;
 const UPLOADS_PER_HOUR: u32 = 60;
 /// Each run may make 50 requests. Two rounds of messages leave room for the polling beside them.
 const ROUNDS: usize = 2;
-const MAX_BODY: usize = 40_000;
+/// Three of the longest templates, in letters of three bytes each, and the rest.
+const MAX_BODY: usize = 100_000;
 
 #[derive(Serialize, Deserialize)]
 struct Hosted {
@@ -120,8 +121,9 @@ impl Subject {
             quake.place
         );
         if let Some(w) = &self.warned {
-            // a message can gain gauges in a later file
-            let gauges = (w.message.gauges.len(), w.highest().map(|g| g.height));
+            // a message can gain gauges in a later file, and BMKG may put one right
+            let gauges = w.message.gauges.iter().map(|g| (g.lat, g.lon, g.height));
+            let gauges: Vec<_> = gauges.collect();
             out.push_str(&format!(" {} {} {gauges:?}", w.message.wib_id, w.ended));
         }
         if quake.tsunami.is_some() {
@@ -204,7 +206,7 @@ impl Hub {
         self.save_chunks(KEY, &text?).await
     }
 
-    /// After every change of the list. What is to be sent is stored first, so a restart loses no message.
+    /// After every change of the list or of an alert. What is to be sent is stored first, so a restart loses no message.
     pub(super) async fn watch_over(self: &Rc<Self>, now: Ms) -> Result<()> {
         self.load_watchdog().await?;
         if !self.with_watchdog(|w| w.watches()) {
@@ -553,7 +555,11 @@ impl Hub {
                     self.sample(Event::Tsunami, "").await,
                 ];
                 match self.with_watchdog(|w| w.put(&id, wanted, &samples, crate::now())) {
-                    Ok(()) => self.changed().await,
+                    Ok(()) => {
+                        // a warning in force must not wait for the next change of the list
+                        self.watch_over(crate::now()).await?;
+                        self.changed().await
+                    }
                     Err(why) => respond::refused(&why),
                 }
             }
@@ -668,6 +674,10 @@ fn note(ok: bool, note: String) -> Sent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::{AlertSource, Catalog};
+    use crate::feeds::tsunami_list;
+    use crate::template::MAX_TEMPLATE;
+    use crate::tsunami::{Message, Tsunamis};
 
     fn picture(name: usize, early: bool, at: Ms) -> Picture {
         Picture {
@@ -679,6 +689,15 @@ mod tests {
     }
 
     #[test]
+    fn an_alert_with_three_of_the_longest_templates_can_be_sent() {
+        let hook = json!({ "id": "hook0001", "address": "https://a.example/x", "template": "中".repeat(MAX_TEMPLATE) });
+        let area = json!({ "kind": "near", "lat": -8.41, "lon": 121.39 });
+        let alert =
+            json!({ "name": "Home", "area": area, "minMag": 4, "on": true, "hooks": [hook, hook, hook] });
+        assert!(alert.to_string().len() <= MAX_BODY);
+    }
+
+    #[test]
     fn a_picture_without_its_map_is_given_for_a_moment_only() {
         let mut drawn = Drawn::default();
         drawn.keep(picture(1, true, 0));
@@ -687,6 +706,36 @@ mod tests {
         drawn.keep(picture(1, false, EARLY_FOR));
         assert!(drawn.get("1", DAY).is_some_and(|p| !p.early));
         assert!(drawn.get("2", 0).is_none());
+    }
+
+    #[test]
+    fn a_picture_is_drawn_anew_when_bmkg_changes_one_height() {
+        let file = include_str!("../../tests/samples/last30tsunamievent.xml");
+        let shows = |file: &str| {
+            let list = tsunami_list(file.as_bytes()).unwrap();
+            let mut catalog = Catalog::default();
+            catalog.add_alerts(
+                AlertSource::Tsunami,
+                list.iter().map(|(r, _)| r.clone()).collect(),
+                1,
+                0,
+            );
+            let mut tsunamis = Tsunamis::default();
+            tsunamis.add(list.into_iter().map(|(r, w)| Message::new(&r, w)).collect(), 1);
+            let (quake, _) = catalog.find("20251010124436").unwrap();
+            let warned = tsunamis.about(&quake.wib_ids);
+            assert_eq!(warned.as_ref().unwrap().highest().unwrap().height, 0.17);
+            Subject {
+                quake,
+                warned,
+                test: false,
+            }
+            .shows()
+        };
+        // Melonguane, which is not the highest
+        let changed = file.replace("<height>0.11<", "<height>0.14<");
+        assert_eq!(shows(file), shows(file));
+        assert_ne!(shows(file), shows(&changed));
     }
 
     #[test]

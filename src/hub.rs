@@ -47,7 +47,9 @@ const KEY_POLLER: &str = "poller";
 const KEY_CATALOG: &str = "catalog";
 const KEY_STATIONS: &str = "stations";
 const KEY_HISTORY: &str = "history";
-const KEY_HISTORY_ANSWER: &str = "history-answer";
+const KEY_HISTORY_ANSWER: &str = "history-answer-2";
+/// The first one, with BMKG's own distances. It was never longer than one chunk.
+const OLD_HISTORY_ANSWER: [&str; 2] = ["history-answer:0", "history-answer:n"];
 const KEY_TSUNAMIS: &str = "tsunamis";
 const KEY_TSUNAMIS_ANSWER: &str = "tsunamis-answer";
 
@@ -559,7 +561,10 @@ impl Hub {
         let text = serde_json::to_string(&answer)?;
         *self.history_answer.borrow_mut() = Some(text.as_str().into());
         *self.history_known.borrow_mut() = Some(known);
-        self.save_chunks(KEY_HISTORY_ANSWER, &text).await
+        self.save_chunks(KEY_HISTORY_ANSWER, &text).await?;
+        let storage = self.state.storage();
+        storage.delete_multiple(OLD_HISTORY_ANSWER.into()).await?;
+        Ok(())
     }
 
     /// The quakes of the history that are in the quake list, by alert id.
@@ -577,15 +582,18 @@ impl Hub {
 
     async fn station_history(self: &Rc<Self>) -> std::result::Result<Answer, ApiError> {
         self.ready().await?;
+        let failed = |why: Error| {
+            worker::console_error!("storage: {why}");
+            ApiError::Internal
+        };
         if self.history_answer.borrow().is_none() {
-            let stored = self.load_chunks(KEY_HISTORY_ANSWER).await.map_err(|why| {
-                worker::console_error!("storage: {why}");
-                ApiError::Internal
-            })?;
-            if let Some(text) = stored {
-                self.history_answer
-                    .borrow_mut()
-                    .get_or_insert_with(|| text.into());
+            match self.load_chunks(KEY_HISTORY_ANSWER).await.map_err(failed)? {
+                Some(text) => {
+                    self.history_answer
+                        .borrow_mut()
+                        .get_or_insert_with(|| text.into());
+                }
+                None => self.prepare_history(false).await.map_err(failed)?,
             }
         }
         let body = self.history_answer.borrow().clone().ok_or(ApiError::NoData)?;
@@ -872,9 +880,8 @@ impl Hub {
             let (id, version, age) = (quake.id.clone(), quake.updated_at, now - quake.time);
             let files = detail::fetch(&quake).await;
             let keep = detail::keep_for(age, files.incomplete);
-            // a page refetches when it hears of a revision, so browsers may only reuse old quakes
-            let max_age = if age < DAY || files.incomplete { 0 } else { 300 };
-            let answer = answer(&detail::assemble(quake, alerts, files), max_age)?;
+            // a page asks again when it hears of a revision or a withdrawal: then no browser may answer with its own copy
+            let answer = answer(&detail::assemble(quake, alerts, files), 0)?;
             let mut details = hub.details.borrow_mut();
             if details.len() >= MAX_DETAILS {
                 details.retain(|_, kept| kept.until > now);

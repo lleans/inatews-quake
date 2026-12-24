@@ -13,6 +13,8 @@ info:
     degrees, with south and west negative. Magnitude and depth are rounded to 1 decimal, positions to 3.
     `null` means BMKG has not published the value. The API never fills a gap with a guess.
 
+    **Methods.** `HEAD` works wherever `GET` does and gives the headers alone.
+
     **Ids.** BMKG has two id systems. `bmg2026yrvr` is the id in its quake list. `20261208080640` is the id of
     an alert message: 14 digits, a WIB clock time. A strong quake can have two alert ids or more. Every address
     here accepts any of them.
@@ -284,8 +286,10 @@ components:
       additionalProperties: false
       required: [state, lastOkAt]
       properties:
-        state: { type: string, enum: [ok, late, down], description: "ok: BMKG answers. late: no good answer for 30 s. down: none for 2 min." }
-        lastOkAt: { oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }] }
+        state: { type: string, enum: [ok, late, down], description: "ok: BMKG answers. late: no good answer for 30 s, for its newest quake or its newest alert. down: none for 2 min." }
+        lastOkAt:
+          description: The older of the last good answers for these two.
+          oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }]
     LiveMessage:
       oneOf:
         - type: object
@@ -374,7 +378,7 @@ components:
         name: { type: string }
         lat: { type: number }
         lon: { type: number }
-        km: { type: [number, "null"], description: Distance from the epicentre. }
+        km: { type: number, description: "Distance from the epicentre, by our own calculation." }
         mmi: { type: [integer, "null"] }
         pgaEw: { type: [number, "null"], description: "Peak ground acceleration east-west, in gal." }
         pgaNs: { type: [number, "null"], description: "North-south, in gal." }
@@ -493,7 +497,7 @@ components:
         quake: { type: integer, minimum: 0, description: Index in `quakes`. }
         mmi: { type: [integer, "null"] }
         pga: { type: [number, "null"], description: "The largest of the three directions, in gal." }
-        km: { type: [number, "null"], description: Distance from the epicentre. }
+        km: { type: number, description: "Distance from the epicentre, by our own calculation." }
     TsunamiList:
       type: object
       additionalProperties: false

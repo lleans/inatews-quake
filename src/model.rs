@@ -135,6 +135,9 @@ pub struct HistoryQuake {
     pub place_lang: PlaceLang,
     /// Whether `/v1/quakes/{id}` can open it.
     pub open: bool,
+    /// Where the distances are from.
+    #[serde(skip)]
+    pub at: (f64, f64),
 }
 
 impl From<Quake> for HistoryQuake {
@@ -147,6 +150,7 @@ impl From<Quake> for HistoryQuake {
             place: quake.place,
             place_lang: quake.place_lang,
             open: true,
+            at: (quake.lat, quake.lon),
         }
     }
 }
@@ -165,7 +169,7 @@ pub struct HistoryReading {
     pub quake: usize,
     pub mmi: Option<u8>,
     pub pga: Option<f64>,
-    pub km: Option<f64>,
+    pub km: f64,
 }
 
 #[derive(Serialize)]
@@ -299,7 +303,7 @@ pub struct StationShaking {
     pub name: String,
     pub lat: f64,
     pub lon: f64,
-    pub km: Option<f64>,
+    pub km: f64,
     pub mmi: Option<u8>,
     pub pga_ew: Option<f64>,
     pub pga_ns: Option<f64>,

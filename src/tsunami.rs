@@ -17,9 +17,9 @@ use crate::time::{DAY, MINUTE, Ms, parse_wib, parse_wib_id};
 use crate::upstream::url;
 
 /// Messages are about the same quake within these limits. BMKG's revisions so far moved the origin by up to 2 s and
-/// 16 km; a hasty first location can be 150 km off, which shifts its time by some 20 s. The time limit is tighter
-/// than the quake list's, because here a mix-up is dangerous: the closing message of one quake would end the warning
-/// of another. The opposite mistake only shows one quake as two events.
+/// 16 km; a hasty first location can be 150 km off, which shifts its time by some 20 s. The time limit is tight,
+/// because a mix-up is dangerous: the closing message of one quake would end the warning of another. The opposite
+/// mistake only shows one quake as two events.
 const SAME_EVENT_TIME: Ms = MINUTE;
 const SAME_EVENT_KM: f64 = 200.0;
 
@@ -204,9 +204,12 @@ impl Event {
 /// What BMKG says now about the tsunami of one quake.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Warned {
-    /// The newest message. If it lists no coasts or no gauges, as the closing one, they are those of the last that did.
+    /// The newest message. If it lists no coasts, as the closing one, they are those of the last that did. Its gauges
+    /// are all that were listed up to it, as BMKG does not repeat every one. Highest first.
     pub message: TsunamiMessage,
     pub ended: bool,
+    /// Of all messages about it. They can belong to two quakes of the list, when BMKG gave the quake a new id.
+    pub ids: Vec<String>,
 }
 
 impl Warned {
@@ -222,12 +225,15 @@ impl Warned {
         if let Some(m) = earlier().find(|m| !m.zones.is_empty()) {
             out.zones.clone_from(&m.zones);
         }
-        if let Some(m) = earlier().find(|m| !m.gauges.is_empty()) {
-            out.gauges.clone_from(&m.gauges);
-        }
+        // each as the newest message that lists it has it, also when that is lower: BMKG may have put it right
+        let mut named = HashSet::new();
+        let gauges = earlier().flat_map(|m| &m.gauges);
+        out.gauges = gauges.filter(|g| named.insert(&g.name)).cloned().collect();
+        out.gauges.sort_by(|a, b| b.height.total_cmp(&a.height));
         Self {
             message: out,
             ended: message.closing,
+            ids: event.messages.keys().cloned().collect(),
         }
     }
 
@@ -313,10 +319,10 @@ impl Tsunamis {
         changed
     }
 
-    /// The tsunami of the quake with these alert ids.
+    /// The tsunami of the quake with these alert ids, the newest first.
     pub fn about(&self, wib_ids: &[String]) -> Option<Warned> {
-        let named = |e: &&Event| wib_ids.iter().any(|id| e.messages.contains_key(id));
-        let event = self.events.iter().find(named)?;
+        let named = |id| self.events.iter().find(|e| e.messages.contains_key(id));
+        let event = wib_ids.iter().find_map(named)?;
         Some(Warned::new(event, event.newest_first().next()?))
     }
 

@@ -167,6 +167,28 @@ fn nothing_gets_out_of_hand() {
 }
 
 #[test]
+fn length_is_counted_in_characters() {
+    // a "é" takes two bytes and a "中" three
+    for letter in ["é", "中"] {
+        let longest = letter.repeat(MAX_TEMPLATE);
+        assert!(render(&longest, &data()).is_ok(), "{letter}");
+        assert_eq!(
+            render(&(longest + letter), &data()).unwrap_err().why,
+            "The message is longer than 8000 characters."
+        );
+    }
+    let written = |times: usize| {
+        let data = json!({ "l": vec![0; times], "s": "中".repeat(1000) });
+        render("{% for a in l %}{{ s }}{% endfor %}", &data).map(|text| text.chars().count())
+    };
+    assert_eq!(written(16), Ok(MAX_OUTPUT));
+    assert_eq!(
+        written(17).unwrap_err().why,
+        "The finished message is longer than 16000 characters."
+    );
+}
+
+#[test]
 fn any_text_is_an_answer_or_an_error_but_never_a_panic() {
     let parts = [
         "{{", "}}", "{%", "%}", " for ", "if ", "f", " in ", "felt", "endfor", "|", "json", "é", "\"", "'",

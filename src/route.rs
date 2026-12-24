@@ -39,7 +39,8 @@ impl Route {
         match self {
             Self::WatchPreview | Self::WatchTest(_) => *method == Method::Post,
             Self::Watch(_) => matches!(method, Method::Put | Method::Delete),
-            _ => *method == Method::Get,
+            // the runtime leaves the body out for HEAD
+            _ => matches!(method, Method::Get | Method::Head),
         }
     }
 }
@@ -239,5 +240,28 @@ mod tests {
                 && !Route::Health.answers(&Method::Put)
                 && !Route::Health.needs_key()
         );
+    }
+
+    #[test]
+    fn head_is_answered_where_get_is() {
+        for (path, get) in [
+            ("/v1/quakes", true),
+            ("/v1/quakes/bmg2026yrvr", true),
+            ("/v1/quakes/bmg2026yrvr/arrivals", true),
+            ("/v1/quakes/bmg2026yrvr/picture.png", true),
+            ("/v1/live", true),
+            ("/v1/stations", true),
+            ("/v1/station-history", true),
+            ("/v1/tsunamis", true),
+            ("/v1/health", true),
+            ("/v1/watchdog", true),
+            ("/v1/watchdog/preview", false),
+            ("/v1/watchdog/abcd1234", false),
+            ("/v1/watchdog/abcd1234/test", false),
+        ] {
+            let route = parse(path, None).unwrap();
+            let answers = [Method::Get, Method::Head].map(|m| route.answers(&m));
+            assert_eq!(answers, [get, get], "{path}");
+        }
     }
 }

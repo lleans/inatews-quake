@@ -10,9 +10,10 @@ use crate::model::{Alert, ChangeKind, PlaceLang, Quake, Tsunami};
 use crate::parse::distance_km;
 use crate::time::{DAY, HOUR, MINUTE, Ms};
 
-/// Two records are the same quake within these limits. BMKG's own pairs are 0 to 2 s and up to 24 km apart;
-/// the margin is for early, badly located versions.
-const SAME_QUAKE_TIME: Ms = 5 * MINUTE;
+/// Two records are the same quake within these limits. BMKG's own pairs are 0 to 7 s and up to 28 km apart;
+/// the margin is for early, badly located versions. Not more time than that: a first tsunami warning can come before
+/// its quake is in the list, and must not go to a small one that struck minutes before.
+const SAME_QUAKE_TIME: Ms = MINUTE;
 const SAME_QUAKE_KM: f64 = 150.0;
 
 /// Every quake stays this long: BMKG's own list covers 7 days. After that, small ones go to `month.rs`.

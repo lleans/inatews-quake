@@ -10,7 +10,7 @@ const check = (name, ok, note = '') => { console.log(ok ? '  ok  ' : ' FAIL ', n
 const get = async (path) => {
   const t = Date.now();
   const res = await fetch(API + path);
-  return { status: res.status, body: await res.json(), ms: Date.now() - t };
+  return { status: res.status, cache: res.headers.get('cache-control'), body: await res.json(), ms: Date.now() - t };
 };
 const put = (name, value) => fetch(`${BMKG}/${name}`, { method: 'PUT', body: typeof value === 'string' ? value : JSON.stringify(value) });
 const mode = (name) => fetch(`${BMKG}/mode/${name}`);
@@ -134,7 +134,8 @@ try {
   };
   check('it left the live list and is still in the 30 days, once and in order', await keptSmall());
   check('not among the strong ones', !(await month('&minMag=4.5')).quakes.some((q) => q.id === aged));
-  check('its page opens', (await get(`/v1/quakes/${aged}`)).status === 200);
+  const itsPage = await get(`/v1/quakes/${aged}`);
+  check('its page opens, and no browser keeps it: BMKG may still change or withdraw it', itsPage.status === 200 && itsPage.cache === 'no-store');
 
   console.log('station history');
   const history = async (match, seconds) => {
@@ -219,6 +220,14 @@ try {
   const over = await page.next(about(last));
   const ended = await tsunamis();
   check('PD-4 ends it', over?.quake.tsunami.ended === true && ended.events[0].state === 'ended' && ended.events[0].messages.length === 2 && ended.events.length === 6);
+
+  console.log('the newest alert is cut off, while the quakes go on');
+  await put('datagempa.json', JSON.stringify(message('PD-4', last)).slice(0, 200));
+  const blind = await page.next((m) => m.type === 'status' && m.source.state === 'late', 45);
+  check('late as well, as we could miss a warning', Boolean(blind), blind ? `${Math.round((blind.at - Date.parse(blind.source.lastOkAt)) / 1000)} s` : '');
+  await put('datagempa.json', message('PD-4', last, { wzarea: [], obsarea: [] }));
+  check('ok once it can be read again', Boolean(await page.next((m) => m.type === 'status' && m.source.state === 'ok', 12)));
+  page.messages.length = 0;
 
   console.log('BMKG sends rubbish, then nothing, then an error');
   const count = (await get('/v1/quakes')).body.quakes.length;

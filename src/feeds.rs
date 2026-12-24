@@ -203,8 +203,10 @@ fn alert(field: impl Fn(&str) -> String) -> Option<AlertRecord> {
 pub fn newest_alert(body: &[u8]) -> Result<Option<(AlertRecord, Warning)>, Bad> {
     let file: Value = serde_json::from_slice(body).map_err(|_| Bad::Unreadable)?;
     let info = file.get("info").ok_or(Bad::NoRecords)?;
-    if text(file.get("status")) != "Actual" {
-        return Ok(None);
+    match text(file.get("status")).as_str() {
+        "Actual" => {}
+        "" => return Err(Bad::NoRecords),
+        _ => return Ok(None),
     }
     let field = |name: &str| match name {
         "coordinates" => text(info.get("point").and_then(|p| p.get(name))),
@@ -345,6 +347,12 @@ mod tests {
         assert_eq!(alert_list(FELT.get(..5000).unwrap()), Err(Bad::Unreadable));
         assert_eq!(newest_alert(b""), Err(Bad::Unreadable));
         assert_eq!(newest_alert(b"{\"status\":\"Actual\"}"), Err(Bad::NoRecords));
+        // a test message says that it is one
+        let alert = String::from_utf8(ALERT.to_vec()).unwrap();
+        for changed in ["\"status\":\"\"", "\"state\":\"Actual\""] {
+            let body = alert.replace("\"status\":\"Actual\"", changed);
+            assert_eq!(newest_alert(body.as_bytes()), Err(Bad::NoRecords), "{changed}");
+        }
     }
 
     #[test]

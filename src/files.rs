@@ -6,6 +6,7 @@ use crate::history::{Shaken, StationReport};
 use crate::model::{FeltPlace, Focal, MomentTensor, NodalPlane, Revision, StationShaking};
 use crate::parse::{decode, is_bmg_id, leading_num, non_empty, num, roman, round, short_place, squeeze};
 use crate::time::{parse_utc, parse_wib};
+use crate::towns::km;
 
 /// `history.<bmgId>.txt`: one line per calculation, oldest first.
 pub fn revisions(body: &[u8]) -> Vec<Revision> {
@@ -79,22 +80,28 @@ fn felt_part(part: &str) -> Option<((u8, u8), &str)> {
 
 /// `_rev/stationlist_MMI.txt`: Latin-1, pipe separated. Strongest peak acceleration first.
 /// Columns: No, IdSta, Stasiun, Lat, Lon, km, MMI, PGA EW, NS, UD, Site.
-pub fn station_shaking(body: &[u8]) -> Vec<StationShaking> {
+/// `quake` is where the distances are from. BMKG's own are not: for a great quake they go to the nearest part of the
+/// fault, for others at times from an earlier position.
+pub fn station_shaking(body: &[u8], quake: (f64, f64)) -> Vec<StationShaking> {
     let mut out: Vec<StationShaking> = decode(body)
         .lines()
         .filter_map(|line| {
             let mut cells = line.split('|').map(str::trim).skip(1);
             let mut next = || cells.next();
             next()?.parse::<u32>().ok()?;
+            let code = non_empty(next()?.to_string())?;
+            let name = squeeze(next()?)
+                .replace(" ,", ",")
+                .replace(", ", ",")
+                .replace(',', ", ");
+            let (lat, lon) = (num(next()?)?, num(next()?)?);
+            next()?;
             Some(StationShaking {
-                code: non_empty(next()?.to_string())?,
-                name: squeeze(next()?)
-                    .replace(" ,", ",")
-                    .replace(", ", ",")
-                    .replace(',', ", "),
-                lat: num(next()?)?,
-                lon: num(next()?)?,
-                km: num(next()?),
+                code,
+                name,
+                lat,
+                lon,
+                km: round(km(quake, (lat, lon)), 1),
                 // BMKG writes "X+" for anything stronger than X
                 mmi: roman(next()?.trim_end_matches('+')),
                 pga_ew: num(next()?),
@@ -161,12 +168,11 @@ pub fn station_report(body: &[u8]) -> Option<StationReport> {
     let depth = value(next()?);
     let place = next().unwrap_or_default();
 
-    let stations: Vec<Shaken> = station_shaking(body)
+    let stations: Vec<Shaken> = station_shaking(body, (lat, lon))
         .into_iter()
         .map(|s| Shaken {
             mmi: s.mmi,
             pga: strongest(&s),
-            km: s.km,
             lat: s.lat,
             lon: s.lon,
             code: s.code,
@@ -363,7 +369,7 @@ mod tests {
     #[test]
     fn the_strongest_reading_has_an_intensity() {
         let raw = include_bytes!("../tests/samples/20250919011950_stationlist_MMI.txt");
-        let first = &station_shaking(raw)[0];
+        let first = &station_shaking(raw, (-3.47, 135.49))[0];
         // published as "X+", with "nan" for the horizontal directions
         assert_eq!(
             (first.code.as_str(), first.mmi, first.pga_ew),
@@ -377,12 +383,12 @@ mod tests {
         let raw = include_bytes!("../tests/samples/20261208080640_stationlist_MMI.txt");
         // the byte 0xB0 is "°" in Latin-1 and invalid in UTF-8
         assert!(raw.contains(&0xB0));
-        let rows = station_shaking(raw);
+        let rows = station_shaking(raw, (-8.26, 116.69));
         assert_eq!(rows.len(), 33);
         let first = &rows[0];
         assert_eq!(
             (first.code.as_str(), first.mmi, first.pga_ns, first.km),
-            ("WLTFM", Some(4), Some(39.0148), Some(33.73))
+            ("WLTFM", Some(4), Some(39.0148), 33.0)
         );
         assert_eq!(first.name, "Wanasaba, Nusa Tenggara Barat");
         let bayan = rows.iter().find(|r| r.code == "BYLI").unwrap();
@@ -391,7 +397,7 @@ mod tests {
             ("Bayan, Lombok Utara", Some("C"))
         );
         assert_eq!(rows.iter().find(|r| r.code == "USFM").unwrap().site, None);
-        assert!(station_shaking(b"").is_empty());
+        assert!(station_shaking(b"", (0.0, 0.0)).is_empty());
     }
 
     #[test]

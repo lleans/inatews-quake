@@ -48,7 +48,7 @@ pub fn assemble(mut quake: Quake, alerts: Vec<Alert>, files: Files) -> QuakeDeta
     QuakeDetail {
         revisions: files::revisions(&read(&files.history)),
         felt: files::felt_places(quake.felt.as_deref().unwrap_or_default()),
-        shaking: files::station_shaking(&read(&files.stations)),
+        shaking: files::station_shaking(&read(&files.stations), (quake.lat, quake.lon)),
         focal,
         tensor: files::moment_tensor(&read(&files.tensor)),
         images: files.images,
@@ -165,6 +165,7 @@ mod tests {
     use super::*;
     use crate::catalog::{AlertSource, Catalog, QuakeSource};
     use crate::feeds::{alert_list, quake_list};
+    use crate::history::History;
     use crate::testing::assert_same_json;
     use crate::time::parse_utc;
 
@@ -245,6 +246,33 @@ mod tests {
             include_str!("../tests/fixtures/quake-bmg2026zazw.json"),
         );
         assert!(got.get("incomplete").is_none(), "only present when true");
+    }
+
+    #[test]
+    fn a_station_is_as_far_away_as_in_the_station_history() {
+        let list = include_bytes!("../tests/samples/20260815064918_stationlist_MMI.txt");
+        let id = "20261208080640";
+        let (mut q, alerts) = quake(id);
+        let mut history = History::default();
+        history.found(id.into(), 1, files::station_report(list).unwrap(), 0);
+        // the list has 26.51 km for Riung, the way to the nearest part of the fault
+        for (lat, lon, riung) in [(-8.41, 121.39, 40.1), (-8.33, 121.32, 34.2)] {
+            (q.lat, q.lon) = (lat, lon);
+            let known = [(id.to_string(), q.clone().into())].into();
+            let past = serde_json::to_value(history.answer(&known, 0)).unwrap();
+            let past = |code: &str| &past["stations"][code]["readings"][0]["km"];
+            assert_eq!(*past("RNFM"), riung);
+            let files = Files {
+                stations: Some(list.to_vec()),
+                ..Files::default()
+            };
+            let here = serde_json::to_value(assemble(q.clone(), alerts.clone(), files)).unwrap();
+            let stations = here["shaking"].as_array().unwrap();
+            assert_eq!(stations.len(), 56);
+            for s in stations {
+                assert_eq!(s["km"], *past(s["code"].as_str().unwrap()), "{s}");
+            }
+        }
     }
 
     #[test]

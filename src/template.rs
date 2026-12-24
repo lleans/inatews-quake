@@ -12,10 +12,11 @@
 
 use serde_json::{Value, json};
 
+/// In characters, as in the website's field. Of the finished message too.
 pub const MAX_TEMPLATE: usize = 8_000;
+const MAX_OUTPUT: usize = 16_000;
 const MAX_DEPTH: usize = 8;
 const MAX_STEPS: usize = 5_000;
-const MAX_OUTPUT: usize = 16_000;
 
 #[derive(Debug, PartialEq)]
 pub struct Error {
@@ -89,7 +90,7 @@ pub fn message(template: &str, data: &Value) -> Res<String> {
 }
 
 fn render(template: &str, data: &Value) -> Res<String> {
-    if template.len() > MAX_TEMPLATE {
+    if template.chars().count() > MAX_TEMPLATE {
         return fail(
             1,
             format!("The message is longer than {MAX_TEMPLATE} characters."),
@@ -107,6 +108,7 @@ fn render(template: &str, data: &Value) -> Res<String> {
         data,
         locals: Vec::new(),
         out: String::new(),
+        length: 0,
         steps: 0,
     };
     writer.write(&nodes)?;
@@ -351,6 +353,8 @@ struct Writer<'d> {
     /// The variables of the loops around this place, the innermost last.
     locals: Vec<(String, Value)>,
     out: String,
+    /// Of `out`, in characters.
+    length: usize,
     steps: usize,
 }
 
@@ -415,7 +419,8 @@ impl Writer<'_> {
     }
 
     fn push(&mut self, line: usize, text: &str) -> Res<()> {
-        if self.out.len() + text.len() > MAX_OUTPUT {
+        self.length += text.chars().count();
+        if self.length > MAX_OUTPUT {
             return fail(
                 line,
                 format!("The finished message is longer than {MAX_OUTPUT} characters."),
