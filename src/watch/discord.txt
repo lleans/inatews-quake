@@ -1,5 +1,5 @@
 {
-  "content": "{% if event == "test" %}Test: {% elif event == "tsunami" %}Tsunami message from BMKG: {% endif %}**M{{ mag }}** {{ place }}",
+  "content": "{% if event == "test" %}TEST: {% endif %}{% if tsunami %}Tsunami message from BMKG: {% endif %}**M{{ mag }}** {{ place }}",
   "embeds": [{
     "title": "{{ distance }}",
     "url": "{{ url }}",

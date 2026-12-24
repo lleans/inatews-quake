@@ -10,7 +10,7 @@ use worker::{Delay, Method, Request, Response, Result};
 
 use super::{Answer, Hub, Job};
 use crate::error::ApiError;
-use crate::model::{Quake, StationList};
+use crate::model::{Quake, StationList, Tsunami};
 use crate::route::Route;
 use crate::template;
 use crate::time::{DAY, HOUR, Ms, SECOND};
@@ -39,6 +39,12 @@ struct Hosted {
 #[derive(Deserialize)]
 struct Preview {
     template: String,
+    event: Event,
+}
+
+/// Which kind of message a test is to look like. It says "test" in every case.
+#[derive(Deserialize)]
+struct Trial {
     event: Event,
 }
 
@@ -290,8 +296,11 @@ impl Hub {
                 self.changed().await
             }
             (Route::WatchTest(id), _) => {
+                let tsunami = matches!(body::<Trial>(req).await, Some(t) if t.event == Event::Tsunami);
+                // whoever reads it in a shared channel must not take it for a real one
+                let headline = tsunami.then_some("TEST, not a real warning");
                 let watch = self.with_watchdog(|w| w.get(&id).cloned());
-                let (Some(watch), Some(quake)) = (watch, self.example()) else {
+                let (Some(watch), Some(quake)) = (watch, self.example(headline)) else {
                     return respond::refused("There is no such alert.");
                 };
                 join_all(watch.hooks.iter().map(|hook| async {
@@ -323,26 +332,28 @@ impl Hub {
         respond::json(&answer.to_string(), 0)
     }
 
-    /// A recent quake to try things with, best one that was felt.
-    fn example(&self) -> Option<Quake> {
-        self.with_catalog(|c| {
+    /// A recent quake to try things with, best one that was felt; with a tsunami message when it gets a headline.
+    fn example(&self, tsunami: Option<&str>) -> Option<Quake> {
+        let mut quake = self.with_catalog(|c| {
             let recent = c.list(0, 1.0);
             let felt = recent.iter().find(|q| q.felt.is_some());
             felt.or(recent.first()).map(|&q| q.clone())
-        })
-    }
-
-    fn sample(&self, event: Event) -> Value {
-        let Some(mut quake) = self.example() else {
-            return Value::Null;
-        };
-        if event == Event::Tsunami {
-            quake.tsunami = Some(crate::model::Tsunami {
+        })?;
+        if let Some(headline) = tsunami {
+            quake.tsunami = Some(Tsunami {
                 subject: "PD-1".into(),
-                headline: "An example of a tsunami message".into(),
+                headline: headline.into(),
                 ended: false,
             });
         }
+        Some(quake)
+    }
+
+    fn sample(&self, event: Event) -> Value {
+        let headline = (event == Event::Tsunami).then_some("An example of a tsunami message");
+        let Some(quake) = self.example(headline) else {
+            return Value::Null;
+        };
         let picture = format!("{}/v1/quakes/{}/picture.png", self.api, quake.id);
         watch::data(event, &quake, "Example", &self.site, &picture)
     }

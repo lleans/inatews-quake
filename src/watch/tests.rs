@@ -65,7 +65,7 @@ fn every_preset_is_valid_with_and_without_details() {
         }
     }
     let discord: Value = serde_json::from_str(&template::message(PRESETS[1].1, &sample()).unwrap()).unwrap();
-    assert_eq!(discord["content"], "Test: **M5.1** Sunda Strait");
+    assert_eq!(discord["content"], "TEST: **M5.1** Sunda Strait");
     assert_eq!(
         discord["embeds"][0]["description"],
         "22 Dec 2026, 16:30 WIB\n48 km deep\nFelt III Bengkunat\nFelt II-III Liwa\nFelt II-III Ile Ape"

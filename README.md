@@ -108,7 +108,7 @@ openssl rand -hex 24   # then Cloudflare dashboard > this Worker > Settings > Va
 |---|---|
 | `GET /v1/watchdog` | The alerts, the starting messages, and sample values |
 | `PUT`, `DELETE /v1/watchdog/{id}` | Make, change or remove one: at most 20, each with up to 3 webhooks |
-| `POST /v1/watchdog/{id}/test` | Send a recent quake to its webhooks now |
+| `POST /v1/watchdog/{id}/test` | Send a recent quake to its webhooks now; with `{"event":"tsunami"}`, as one with a tsunami message. `event` is `test` in the message |
 | `POST /v1/watchdog/preview` | What a message template gives |
 
 - **When** (`src/watch.rs`). BMKG is asked every 10 s while an alert is on, every 5 s while a page is open. A quake is

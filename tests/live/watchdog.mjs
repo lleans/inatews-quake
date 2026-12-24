@@ -85,7 +85,7 @@ try {
   check('loops in loops end quickly', Date.now() - t0 < 500, `${Date.now() - t0} ms`);
 
   console.log('an alert');
-  const mine = '{ "text": {{ place | json }}, "mag": {{ mag }}, "event": "{{ event }}", "picture": "{{ picture }}", "url": "{{ url }}", "felt": [{% for f in felt %}"{{ f.place }}"{% if not loop.last %},{% endif %}{% endfor %}] }';
+  const mine = '{ "text": {{ place | json }}, "mag": {{ mag }}, "event": "{{ event }}", "picture": "{{ picture }}", "url": "{{ url }}", "warning": "{% if tsunami %}{{ tsunami.headline }}{% endif %}", "felt": [{% for f in felt %}"{{ f.place }}"{% if not loop.last %},{% endif %}{% endfor %}] }';
   const hook = (id, name, template = mine) => ({ id: `hook000${id}`, address: `https://hook.test/hook/${name}`, template });
   const alert = (hooks, more = {}) => ({ name: 'Banda', area: { kind: 'box', west: 125, south: -10, east: 132, north: -4 }, minMag: 4, on: true, hooks, ...more });
   const save = (body, id = 'alert001') => ask('PUT', `/v1/watchdog/${id}`, body);
@@ -152,11 +152,14 @@ try {
   const tested = await ask('POST', '/v1/watchdog/alert001/test');
   const test = JSON.parse((await posts('hook/fine'))[2]?.body ?? '{}');
   check('the test button sends one', tested.status === 200 && test.event === 'test', `${tested.ms} ms`);
-  check('a redirect is not followed', (await posts('hook/moves')).length === 1 && (await posts('hook/elsewhere')).length === 0 && tested.json.alerts[0].hooks[1].last.ok === false, tested.json.alerts?.[0].hooks[1].last.note);
+  const wave = await ask('POST', '/v1/watchdog/alert001/test', { event: 'tsunami' });
+  const waved = JSON.parse((await posts('hook/fine'))[3]?.body ?? '{}');
+  check('also as a tsunami message, and still marked as a test', wave.status === 200 && waved.event === 'test' && waved.warning === 'TEST, not a real warning' && test.warning === '', JSON.stringify(waved.warning));
+  check('a redirect is not followed', (await posts('hook/moves')).length === 2 && (await posts('hook/elsewhere')).length === 0 && tested.json.alerts[0].hooks[1].last.ok === false, tested.json.alerts?.[0].hooks[1].last.note);
   const gone = await ask('DELETE', '/v1/watchdog/alert001');
   await quake('bmg2027wend', 6.1);
   await sleep(22000);
-  check('a deleted alert is silent', gone.json.alerts.length === 0 && (await posts('hook/fine')).length === 3);
+  check('a deleted alert is silent', gone.json.alerts.length === 0 && (await posts('hook/fine')).length === 4);
   check('the log holds no key and no address', !log.replaceAll(/--var.*|env\.WATCHDOG_KEY.*/g, '').includes(KEY) && !log.includes('hook.test') && !log.includes('hook/fine'));
 } finally {
   await stop();
