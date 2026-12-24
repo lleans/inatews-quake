@@ -1,0 +1,67 @@
+,
+                                                 Badan Meteorologi Klimatologi dan Geofisika                                                  
+                                             Laporan Kejadian Gempabumi Bidang Seismologi Teknik                                              
+                               ================================================================================                               
+    Gempabumi 15 Agustus 2026, jam  04:58:24 WIB, Mag:7.7, Lat:8.41°LS, Long:121.39°BT, Kedalaman:15 Km, 30 km TimurLaut MBAY-NAGEKEO-NTT
+    
+----------------------------------------------------------------------------------------------------------------------------------------------
+|No | IdSta|                 Stasiun                            |Latitude|Longitude|  Jarak | MMI |PGA-EW(gal)|PGA-NS(gal)|PGA-UD(gal)|Site|
+----------------------------------------------------------------------------------------------------------------------------------------------
+|  1| RNFM |                                       Riung, Ngada |  -8.429 |  121.026 |  26.51 |  VI |  265.9945 |  340.8822 |  239.2494 |          |
+|  2|NANFI |                                 Nangaroro, Nagekeo |  -8.761 |  121.302 |  26.58 |  VI |  183.7647 |  175.8169 |  107.7735 |          |
+|  3| BNTI |                                       Bajawa,Ngada |  -8.788 |  120.977 |  41.66 |  VI |  132.9546 |  127.9449 |   48.4345 |          |
+|  4| MMRI |                             GEOFON Maumere, Flores |  -8.636 |  122.238 |  70.06 |  VI |  134.7363 |  100.0796 |   49.4381 |          |
+|  5| RMNN |                         STASIUN METEOROLOGI RUTENG |  -8.598 |  120.478 |  75.23 | VIII|  549.6595 |  417.4418 |  479.5179 |          |
+|  6| LMTI |                           Langke Rembong,Manggarai |  -8.601 |  120.477 |  75.39 | VIII|  432.6308 |  486.2299 |  344.0956 |          |
+|  7|KMBFM |                             Kuwus, Manggarai Barat |  -8.565 |  120.313 |  90.80 | VII |  506.2014 |  622.7998 |  239.0357 |          |
+|  8|LEMFI |                            Lembor, Manggarai Barat |  -8.707 |  120.172 | 107.77 |  VI |  155.8866 |   95.8175 |  110.9193 |          |
+|  9|WFTFM |                Staation Wulanggitang, Flores Timur |  -8.525 |  122.710 | 115.14 |  V  |   97.0749 |  137.9654 |   65.1827 |          |
+| 10| LBFI |                                 Labuhan Bajo China |  -8.480 |  119.892 | 133.52 |  VI |   67.4318 |   75.4629 |   48.2699 |          |
+| 11| LRTI |                                               LRTI |  -8.275 |  123.000 | 145.92 |  IV |   20.6388 |   19.8558 |    7.7263 |          |
+| 12| LFTI |                           STA MET LARANTUKA FLORES |  -8.275 |  123.001 | 146.02 |  IV |   15.2341 |   16.6923 |    8.9327 |          |
+| 13|UMSSI |                               Umalulu, Sumba Timur |  -9.897 |  120.661 | 151.69 |  V  |   17.5430 |   21.1592 |   12.3274 |    B     |
+| 14|  WSI |                         Waingapu, JISNET Indonesia |  -9.669 |  120.298 | 152.30 |  V  |   45.4573 |   41.1159 |   19.1071 |          |
+| 15|KOMFI |                            Komodo, Manggarai Barat |  -8.536 |  119.547 | 170.74 |  VI |  160.3251 |  180.4641 |   85.6481 |          |
+| 16|KHSSI |                     Katala Hamu Lingu, Sumba Timur |  -9.801 |  119.945 | 188.83 |  IV |   11.9060 |    9.7236 |    6.7365 |    C     |
+| 17| USTI |                       Umbu Ratu Nggay,Sumba Tengah |  -9.654 |  119.788 | 191.05 |  V  |   37.2635 |   41.0179 |   17.7155 |    C     |
+| 18| WLFM |                                 Wulandoni, Lembata |  -8.531 |  123.450 | 194.16 |  IV |   14.9607 |   11.7590 |    9.2659 |          |
+| 19| SBNI |                          Sabu, Nusa Tenggara Timur | -10.492 |  121.846 | 203.96 |  IV |    3.8504 |    5.5125 |    3.0458 |          |
+| 20| WBSI |                           Waikabubak, Sumba (BMKG) |  -9.641 |  119.391 | 225.59 |  IV |    9.7334 |   10.0303 |   10.7663 |    C     |
+| 21|LBNFM |                         Lambu, Nusa Tenggara Barat |  -8.602 |  119.012 | 229.24 |  V  |   99.6895 |   84.5544 |   42.4928 |          |
+| 22| BSSI |                          Benteng, P.Selayar (BMKG) |  -6.143 |  120.490 | 237.75 | III |    4.4727 |    4.5139 |    4.3767 |          |
+| 23| WBNI |                                        Wera,  Bima |  -8.303 |  118.887 | 242.41 |  VI |  263.5210 |  380.9515 |   85.0238 |          |
+| 24| BNSN |                                     BPBD KOTA BIMA |  -8.466 |  118.760 | 256.06 |  V  |   66.0687 |   74.0919 |   15.7221 |          |
+| 25|KBSSI |                     Kodi Bangedo, Sumba Barat Daya |  -9.593 |  118.993 | 260.98 |  IV |   10.2057 |    9.4345 |    3.6505 |    C     |
+| 26| BMNI |                                       STA MET BIMA |  -8.543 |  118.693 | 263.67 |  V  |   42.3742 |   34.7910 |   21.4610 |    E     |
+| 27|DBNFM |                        Donggo, Nusa Tenggara Barat |  -8.424 |  118.595 | 274.10 |  IV |   25.4222 |   18.8062 |    2.6186 |          |
+| 28| KUGE |                                    STA GEOF KUPANG | -10.164 |  123.589 | 276.90 |  IV |    4.3718 |    4.3659 |    2.8792 |    B     |
+| 29| PBNI |                                      Parado,  Bima |  -8.790 |  118.570 | 279.55 | VII |   74.0586 |  142.4303 |   47.6888 |          |
+| 30|ATKTI |                              Amfoang Timur, Kupang |  -9.425 |  124.090 | 283.98 |  IV |    1.9943 |    2.4167 |    1.4661 |    C     |
+| 31| KUEL |                         STASIUN METEOROLOGI KUPANG | -10.168 |  123.671 | 284.22 |  IV |    3.1409 |    2.4618 |    2.1991 |    C     |
+| 32|ROTTI |                         Rote Barat Daya, Rote Ndao | -10.806 |  123.013 | 287.00 |  IV |    6.4719 |    6.0946 |    4.8069 |          |
+| 33|BBBCM |                     Sulawesi Bonto Bahari, Selatan |  -5.577 |  120.448 | 298.33 |  IV |    3.2644 |    4.5835 |    2.6676 |    B     |
+| 34| ANAN |                                      BPBD Kab Alor |  -8.216 |  124.518 | 311.43 |  IV |    2.3079 |    1.7660 |    1.2221 |          |
+| 35| BBSI |                                     Bau Bau, Buton |  -5.488 |  122.571 | 316.68 |  IV |    1.9237 |    1.6591 |    0.9869 |          |
+| 36| KJCM |                           Kelara, Sulawesi Selatan |  -5.565 |  119.803 | 328.22 | III |    3.5839 |    2.7930 |    2.5558 |    C     |
+| 37|ASTTI |             Amanuban Selatan, Timor Tengah Selatan | -10.068 |  124.299 | 335.25 |  IV |    3.9925 |    4.7785 |    2.0854 |          |
+| 38| BKSI |                                Bulukumba, Sulawesi |  -5.322 |  120.122 | 337.40 | III |    1.9110 |    1.4925 |    1.1917 |    A     |
+| 39| KTTI |                       Kolbano,Timor Tengah Selatan | -10.014 |  124.534 | 355.02 |  IV |    0.8791 |    0.8791 |    0.7252 |    C     |
+| 40| ATNI |                                       Atambua, BMG |  -9.084 |  124.864 | 355.66 | III |    0.8565 |    0.8546 |    0.5615 |    C     |
+| 41| BBCM |                                     Bontocani,Bone |  -5.039 |  120.058 | 369.24 | III |    1.4298 |    1.2181 |    1.1652 |    A     |
+| 42|MTMTI |                              Malaka Tengah, Malaka |  -9.580 |  124.880 | 371.37 |  IV |    2.4422 |    2.3275 |    1.5631 |    C     |
+| 43| SUGO |                                       STA GEOF GOA |  -5.218 |  119.470 | 380.03 | III |    1.4102 |    1.4739 |    0.8604 |    B     |
+| 44|POBSI |                                   Poleang, Bombana |  -4.740 |  122.002 | 380.27 | III |    0.5596 |    0.4841 |    0.5125 |          |
+| 45|LOMSI |                                        Lohia, Muna |  -4.911 |  122.742 | 383.35 | III |    0.8516 |    1.0329 |    0.7899 |          |
+| 46| WWCI |                               Wangi-wangi,Wakatobi |  -5.272 |  123.525 | 387.65 | III |    1.3073 |    0.6782 |    0.6987 |          |
+| 47| SUBA |                     BALAI BESAR WILAYAH IV MAKASAR |  -5.143 |  119.452 | 388.26 | III |    1.5768 |    1.3397 |    0.8800 |    C     |
+| 48| RSNI |                                   Ropang,  Sumbawa |  -8.910 |  117.560 | 391.30 | III |    1.2132 |    1.6366 |    0.4988 |          |
+| 49| SUBE |                              STA MET SUMBAWA BESAR |  -8.488 |  117.413 | 404.15 |  V  |   25.2330 |   28.0907 |   10.0519 |    D     |
+| 50|TTPSI |                            Tondong Talasa, Pangkep |  -4.818 |  119.762 | 404.61 | III |    3.8044 |    3.7289 |    1.3426 |    D     |
+| 51|KUBSI |                              Kulisusu, Buton Utara |  -4.781 |  123.187 | 416.32 | III |    0.7076 |    0.6938 |    0.4116 |          |
+| 52| LSNI |                                   Lunyuk,  Sumbawa |  -8.960 |  117.180 | 433.46 |  V  |   24.6588 |   32.5889 |   12.2049 |          |
+| 53| USFM |                          Utan, Nusa Tenggara Barat |  -8.412 |  117.141 | 434.07 |  IV |    2.6029 |    2.6205 |    1.5396 |          |
+| 54| BNSI |                                     Bone, Sulawesi |  -4.401 |  120.106 | 434.53 |  IV |    1.0927 |    1.0721 |    1.0182 |    B     |
+| 55| LSCM |                             Lalabati Rilau,Soppeng |  -4.365 |  119.899 | 445.70 | III |    1.2230 |    0.8644 |    0.7076 |    B     |
+| 56|TIKSI |                              Tinondo, Kolaka Timur |  -3.977 |  121.866 | 462.46 | III |    0.4645 |    0.4635 |    0.5439 |          |
+----------------------------------------------------------------------------------------------------------------------------------------------
+,

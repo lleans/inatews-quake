@@ -1,0 +1,580 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>Indonesia-InaTEWS-history-20261117041408</identifier>
+  <sender>inatews@bmkg.go.id</sender>
+  <sent>2026-12-22T16:32:58WIB</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <scope>Public</scope>
+  <code>profile:BMKG-Versi:1</code>
+  <info>
+     <event>Gempabumi</event>
+     <date>22-12-26</date>
+     <time>16:30:16 WIB</time>
+     <point><coordinates>104.31,-6.18</coordinates></point>
+     <latitude>6.18 LS</latitude>
+     <longitude>104.31 BT</longitude>
+     <magnitude>5.1</magnitude>
+     <depth>18 Km</depth>
+     <area>87 km BaratDaya TANGGAMUS-LAMPUNG</area>
+     <eventid>20261222163258</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.1, 22-Des-26 16:30:16 WIB, Lok:6.18 LS, 104.31 BT (87 km BaratDaya TANGGAMUS-LAMPUNG), Kedlmn:18 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.1, lokasi: 87 km BaratDaya TANGGAMUS-LAMPUNG, waktu:22-Des-26 16:30:16 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261222163258.mmi.jpg</shakemap>
+     <timesent>22/12/2026 16:32:58WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>19-12-26</date>
+     <time>13:03:03 WIB</time>
+     <point><coordinates>130.44,-4.92</coordinates></point>
+     <latitude>4.92 LS</latitude>
+     <longitude>130.44 BT</longitude>
+     <magnitude>5.9</magnitude>
+     <depth>15 Km</depth>
+     <area>201 km BaratDaya SERAMBAGIANTIMUR-MALUKU</area>
+     <eventid>20261219130546</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.9, 19-Des-26 13:03:03 WIB, Lok:4.92 LS, 130.44 BT (201 km BaratDaya SERAMBAGIANTIMUR-MALUKU), Kedlmn:15 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.9, lokasi: 201 km BaratDaya SERAMBAGIANTIMUR-MALUKU, waktu:19-Des-26 13:03:03 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261219130546.mmi.jpg</shakemap>
+     <timesent>19/12/2026 13:05:46WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>18-12-26</date>
+     <time>14:06:49 WIB</time>
+     <point><coordinates>121.39,-9.74</coordinates></point>
+     <latitude>9.74 LS</latitude>
+     <longitude>121.39 BT</longitude>
+     <magnitude>6.8</magnitude>
+     <depth>98 Km</depth>
+     <area>102 km BaratLaut SABURAIJUA-NTT</area>
+     <eventid>20261218140942</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:6.8, 18-Des-26 14:06:49 WIB, Lok:9.74 LS, 121.39 BT (102 km BaratLaut SABURAIJUA-NTT), Kedlmn:98 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:6.8, lokasi: 102 km BaratLaut SABURAIJUA-NTT, waktu:18-Des-26 14:06:49 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261218140942.mmi.jpg</shakemap>
+     <timesent>18/12/2026 14:09:42WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>12-12-26</date>
+     <time>18:20:37 WIB</time>
+     <point><coordinates>126.81,3.00</coordinates></point>
+     <latitude>3.00 LU</latitude>
+     <longitude>126.81 BT</longitude>
+     <magnitude>5.4</magnitude>
+     <depth>10 Km</depth>
+     <area>111 km Tenggara MELONGUANE-SULUT</area>
+     <eventid>20261212182316</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.4, 12-Des-26 18:20:37 WIB, Lok:3.00 LU, 126.81 BT (111 km Tenggara MELONGUANE-SULUT), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.4, lokasi: 111 km Tenggara MELONGUANE-SULUT, waktu:12-Des-26 18:20:37 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261212182316.mmi.jpg</shakemap>
+     <timesent>12/12/2026 18:23:16WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>12-12-26</date>
+     <time>16:27:48 WIB</time>
+     <point><coordinates>125.70,5.42</coordinates></point>
+     <latitude>5.42 LU</latitude>
+     <longitude>125.70 BT</longitude>
+     <magnitude>5.5</magnitude>
+     <depth>178 Km</depth>
+     <area>169 km BaratLaut PULAUKARATUNG-SULUT</area>
+     <eventid>20261212163040</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.5, 12-Des-26 16:27:48 WIB, Lok:5.42 LU, 125.70 BT (169 km BaratLaut PULAUKARATUNG-SULUT), Kedlmn:178 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.5, lokasi: 169 km BaratLaut PULAUKARATUNG-SULUT, waktu:12-Des-26 16:27:48 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261212163040.mmi.jpg</shakemap>
+     <timesent>12/12/2026 16:30:40WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>11-12-26</date>
+     <time>23:24:55 WIB</time>
+     <point><coordinates>125.86,4.36</coordinates></point>
+     <latitude>4.36 LU</latitude>
+     <longitude>125.86 BT</longitude>
+     <magnitude>5.3</magnitude>
+     <depth>43 Km</depth>
+     <area>92 km TimurLaut TAHUNA-KEP.SANGIHE-SULUT</area>
+     <eventid>20261211232746</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.3, 11-Des-26 23:24:55 WIB, Lok:4.36 LU, 125.86 BT (92 km TimurLaut TAHUNA-KEP.SANGIHE-SULUT), Kedlmn:43 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.3, lokasi: 92 km TimurLaut TAHUNA-KEP.SANGIHE-SULUT, waktu:11-Des-26 23:24:55 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261211232746.mmi.jpg</shakemap>
+     <timesent>11/12/2026 23:27:46WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>10-12-26</date>
+     <time>01:01:21 WIB</time>
+     <point><coordinates>111.44,-8.89</coordinates></point>
+     <latitude>8.89 LS</latitude>
+     <longitude>111.44 BT</longitude>
+     <magnitude>5.3</magnitude>
+     <depth>10 Km</depth>
+     <area>87 km Tenggara PACITAN-JATIM</area>
+     <eventid>20261210010354</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.3, 10-Des-26 01:01:21 WIB, Lok:8.89 LS, 111.44 BT (87 km Tenggara PACITAN-JATIM), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.3, lokasi: 87 km Tenggara PACITAN-JATIM, waktu:10-Des-26 01:01:21 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261210010354.mmi.jpg</shakemap>
+     <timesent>10/12/2026 01:03:54WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>09-12-26</date>
+     <time>18:07:17 WIB</time>
+     <point><coordinates>123.06,3.80</coordinates></point>
+     <latitude>3.80 LU</latitude>
+     <longitude>123.06 BT</longitude>
+     <magnitude>5.3</magnitude>
+     <depth>534 Km</depth>
+     <area>270 km BaratLaut TAHUNA-KEP.SANGIHE-SULUT</area>
+     <eventid>20261209181006</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.3, 09-Des-26 18:07:17 WIB, Lok:3.80 LU, 123.06 BT (270 km BaratLaut TAHUNA-KEP.SANGIHE-SULUT), Kedlmn:534 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.3, lokasi: 270 km BaratLaut TAHUNA-KEP.SANGIHE-SULUT, waktu:09-Des-26 18:07:17 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261209181006.mmi.jpg</shakemap>
+     <timesent>09/12/2026 18:10:06WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>09-12-26</date>
+     <time>16:54:58 WIB</time>
+     <point><coordinates>131.56,-6.09</coordinates></point>
+     <latitude>6.09 LS</latitude>
+     <longitude>131.56 BT</longitude>
+     <magnitude>5.2</magnitude>
+     <depth>111 Km</depth>
+     <area>138 km BaratDaya MALUKUTENGGARA</area>
+     <eventid>20261209165735</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.2, 09-Des-26 16:54:58 WIB, Lok:6.09 LS, 131.56 BT (138 km BaratDaya MALUKUTENGGARA), Kedlmn:111 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.2, lokasi: 138 km BaratDaya MALUKUTENGGARA, waktu:09-Des-26 16:54:58 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261209165735.mmi.jpg</shakemap>
+     <timesent>09/12/2026 16:57:35WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>08-12-26</date>
+     <time>12:56:01 WIB</time>
+     <point><coordinates>128.15,-7.62</coordinates></point>
+     <latitude>7.62 LS</latitude>
+     <longitude>128.15 BT</longitude>
+     <magnitude>5.4</magnitude>
+     <depth>150 Km</depth>
+     <area>71 km TimurLaut MALUKUBRTDAYA</area>
+     <eventid>20261208125837</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.4, 08-Des-26 12:56:01 WIB, Lok:7.62 LS, 128.15 BT (71 km TimurLaut MALUKUBRTDAYA), Kedlmn:150 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.4, lokasi: 71 km TimurLaut MALUKUBRTDAYA, waktu:08-Des-26 12:56:01 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261208125837.mmi.jpg</shakemap>
+     <timesent>08/12/2026 12:58:37WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>08-12-26</date>
+     <time>08:03:46 WIB</time>
+     <point><coordinates>116.69,-8.26</coordinates></point>
+     <latitude>8.26 LS</latitude>
+     <longitude>116.69 BT</longitude>
+     <magnitude>5.3</magnitude>
+     <depth>10 Km</depth>
+     <area>31 km BaratLaut PULAUPANJANG-NTB</area>
+     <eventid>20261208080640</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.3, 08-Des-26 08:03:46 WIB, Lok:8.26 LS, 116.69 BT (31 km BaratLaut PULAUPANJANG-NTB), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.3, lokasi: 31 km BaratLaut PULAUPANJANG-NTB, waktu:08-Des-26 08:03:46 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261208080640.mmi.jpg</shakemap>
+     <timesent>08/12/2026 08:06:40WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>07-12-26</date>
+     <time>00:33:58 WIB</time>
+     <point><coordinates>122.57,-10.36</coordinates></point>
+     <latitude>10.36 LS</latitude>
+     <longitude>122.57 BT</longitude>
+     <magnitude>5.3</magnitude>
+     <depth>28 Km</depth>
+     <area>74 km BaratLaut ROTENDAO-NTT</area>
+     <eventid>20261207003648</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.3, 07-Des-26 00:33:58 WIB, Lok:10.36 LS, 122.57 BT (74 km BaratLaut ROTENDAO-NTT), Kedlmn:28 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.3, lokasi: 74 km BaratLaut ROTENDAO-NTT, waktu:07-Des-26 00:33:58 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261207003648.mmi.jpg</shakemap>
+     <timesent>07/12/2026 00:36:48WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>06-12-26</date>
+     <time>13:03:18 WIB</time>
+     <point><coordinates>113.07,-6.25</coordinates></point>
+     <latitude>6.25 LS</latitude>
+     <longitude>113.07 BT</longitude>
+     <magnitude>5.1</magnitude>
+     <depth>595 Km</depth>
+     <area>89 km TimurLaut BANGKALAN-JATIM</area>
+     <eventid>20261206130611</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.1, 06-Des-26 13:03:18 WIB, Lok:6.25 LS, 113.07 BT (89 km TimurLaut BANGKALAN-JATIM), Kedlmn:595 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.1, lokasi: 89 km TimurLaut BANGKALAN-JATIM, waktu:06-Des-26 13:03:18 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261206130611.mmi.jpg</shakemap>
+     <timesent>06/12/2026 13:06:11WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>03-12-26</date>
+     <time>18:32:10 WIB</time>
+     <point><coordinates>121.40,-8.37</coordinates></point>
+     <latitude>8.37 LS</latitude>
+     <longitude>121.40 BT</longitude>
+     <magnitude>5.5</magnitude>
+     <depth>10 Km</depth>
+     <area>35 km TimurLaut MBAY-NAGEKEO-NTT</area>
+     <eventid>20261203183457</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.5, 03-Des-26 18:32:10 WIB, Lok:8.37 LS, 121.40 BT (35 km TimurLaut MBAY-NAGEKEO-NTT), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.5, lokasi: 35 km TimurLaut MBAY-NAGEKEO-NTT, waktu:03-Des-26 18:32:10 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261203183457.mmi.jpg</shakemap>
+     <timesent>03/12/2026 18:34:57WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>03-12-26</date>
+     <time>03:07:16 WIB</time>
+     <point><coordinates>126.91,3.05</coordinates></point>
+     <latitude>3.05 LU</latitude>
+     <longitude>126.91 BT</longitude>
+     <magnitude>5.2</magnitude>
+     <depth>80 Km</depth>
+     <area>108 km Tenggara MELONGUANE-SULUT</area>
+     <eventid>20261203030951</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.2, 03-Des-26 03:07:16 WIB, Lok:3.05 LU, 126.91 BT (108 km Tenggara MELONGUANE-SULUT), Kedlmn:80 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.2, lokasi: 108 km Tenggara MELONGUANE-SULUT, waktu:03-Des-26 03:07:16 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261203030951.mmi.jpg</shakemap>
+     <timesent>03/12/2026 03:09:51WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>02-12-26</date>
+     <time>20:17:44 WIB</time>
+     <point><coordinates>99.71,-0.76</coordinates></point>
+     <latitude>0.76 LS</latitude>
+     <longitude>99.71 BT</longitude>
+     <magnitude>5.5</magnitude>
+     <depth>55 Km</depth>
+     <area>49 km BaratDaya PARIAMAN-SUMBAR</area>
+     <eventid>20261202202011</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.5, 02-Des-26 20:17:44 WIB, Lok:0.76 LS, 99.71 BT (49 km BaratDaya PARIAMAN-SUMBAR), Kedlmn:55 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.5, lokasi: 49 km BaratDaya PARIAMAN-SUMBAR, waktu:02-Des-26 20:17:44 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261202202011.mmi.jpg</shakemap>
+     <timesent>02/12/2026 20:20:11WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>29-11-26</date>
+     <time>22:18:57 WIB</time>
+     <point><coordinates>124.09,0.10</coordinates></point>
+     <latitude>0.10 LU</latitude>
+     <longitude>124.09 BT</longitude>
+     <magnitude>5.1</magnitude>
+     <depth>10 Km</depth>
+     <area>32 km Tenggara BOLAANGUKI-BOLSEL-SULUT</area>
+     <eventid>20261129222145</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.1, 29-Nov-26 22:18:57 WIB, Lok:0.10 LU, 124.09 BT (32 km Tenggara BOLAANGUKI-BOLSEL-SULUT), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.1, lokasi: 32 km Tenggara BOLAANGUKI-BOLSEL-SULUT, waktu:29-Nov-26 22:18:57 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261129222145.mmi.jpg</shakemap>
+     <timesent>29/11/2026 22:21:45WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>29-11-26</date>
+     <time>08:30:49 WIB</time>
+     <point><coordinates>126.76,3.00</coordinates></point>
+     <latitude>3.00 LU</latitude>
+     <longitude>126.76 BT</longitude>
+     <magnitude>5.2</magnitude>
+     <depth>10 Km</depth>
+     <area>111 km Tenggara MELONGUANE-SULUT</area>
+     <eventid>20261129083332</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.2, 29-Nov-26 08:30:49 WIB, Lok:3.00 LU, 126.76 BT (111 km Tenggara MELONGUANE-SULUT), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.2, lokasi: 111 km Tenggara MELONGUANE-SULUT, waktu:29-Nov-26 08:30:49 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261129083332.mmi.jpg</shakemap>
+     <timesent>29/11/2026 08:33:32WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>29-11-26</date>
+     <time>04:03:26 WIB</time>
+     <point><coordinates>126.81,2.98</coordinates></point>
+     <latitude>2.98 LU</latitude>
+     <longitude>126.81 BT</longitude>
+     <magnitude>5.1</magnitude>
+     <depth>10 Km</depth>
+     <area>114 km Tenggara MELONGUANE-SULUT</area>
+     <eventid>20261129040623</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.1, 29-Nov-26 04:03:26 WIB, Lok:2.98 LU, 126.81 BT (114 km Tenggara MELONGUANE-SULUT), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.1, lokasi: 114 km Tenggara MELONGUANE-SULUT, waktu:29-Nov-26 04:03:26 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261129040623.mmi.jpg</shakemap>
+     <timesent>29/11/2026 04:06:23WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>26-11-26</date>
+     <time>16:08:39 WIB</time>
+     <point><coordinates>117.26,-10.79</coordinates></point>
+     <latitude>10.79 LS</latitude>
+     <longitude>117.26 BT</longitude>
+     <magnitude>5.6</magnitude>
+     <depth>10 Km</depth>
+     <area>230 km Tenggara SUMBAWABARAT-NTB</area>
+     <eventid>20261126161117</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.6, 26-Nov-26 16:08:39 WIB, Lok:10.79 LS, 117.26 BT (230 km Tenggara SUMBAWABARAT-NTB), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.6, lokasi: 230 km Tenggara SUMBAWABARAT-NTB, waktu:26-Nov-26 16:08:39 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261126161117.mmi.jpg</shakemap>
+     <timesent>26/11/2026 16:11:17WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>25-11-26</date>
+     <time>19:08:11 WIB</time>
+     <point><coordinates>123.08,-0.43</coordinates></point>
+     <latitude>0.43 LS</latitude>
+     <longitude>123.08 BT</longitude>
+     <magnitude>5.5</magnitude>
+     <depth>56 Km</depth>
+     <area>56 km TimurLaut PULAUPUAH-SULTENG</area>
+     <eventid>20261125191050</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.5, 25-Nov-26 19:08:11 WIB, Lok:0.43 LS, 123.08 BT (56 km TimurLaut PULAUPUAH-SULTENG), Kedlmn:56 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.5, lokasi: 56 km TimurLaut PULAUPUAH-SULTENG, waktu:25-Nov-26 19:08:11 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261125191050.mmi.jpg</shakemap>
+     <timesent>25/11/2026 19:10:50WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>23-11-26</date>
+     <time>18:24:32 WIB</time>
+     <point><coordinates>131.96,1.44</coordinates></point>
+     <latitude>1.44 LU</latitude>
+     <longitude>131.96 BT</longitude>
+     <magnitude>5.3</magnitude>
+     <depth>10 Km</depth>
+     <area>241 km TimurLaut RAJAAMPAT-PAPUABRTDY</area>
+     <eventid>20261123182716</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.3, 23-Nov-26 18:24:32 WIB, Lok:1.44 LU, 131.96 BT (241 km TimurLaut RAJAAMPAT-PAPUABRTDY), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.3, lokasi: 241 km TimurLaut RAJAAMPAT-PAPUABRTDY, waktu:23-Nov-26 18:24:32 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261123182716.mmi.jpg</shakemap>
+     <timesent>23/11/2026 18:27:16WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>23-11-26</date>
+     <time>14:36:24 WIB</time>
+     <point><coordinates>128.38,-7.63</coordinates></point>
+     <latitude>7.63 LS</latitude>
+     <longitude>128.38 BT</longitude>
+     <magnitude>5.4</magnitude>
+     <depth>141 Km</depth>
+     <area>87 km TimurLaut MALUKUBRTDAYA</area>
+     <eventid>20261123143908</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.4, 23-Nov-26 14:36:24 WIB, Lok:7.63 LS, 128.38 BT (87 km TimurLaut MALUKUBRTDAYA), Kedlmn:141 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.4, lokasi: 87 km TimurLaut MALUKUBRTDAYA, waktu:23-Nov-26 14:36:24 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261123143908.mmi.jpg</shakemap>
+     <timesent>23/11/2026 14:39:08WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>22-11-26</date>
+     <time>14:54:39 WIB</time>
+     <point><coordinates>126.57,3.12</coordinates></point>
+     <latitude>3.12 LU</latitude>
+     <longitude>126.57 BT</longitude>
+     <magnitude>5.4</magnitude>
+     <depth>10 Km</depth>
+     <area>98 km BaratDaya MELONGUANE-SULUT</area>
+     <eventid>20261122145730</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.4, 22-Nov-26 14:54:39 WIB, Lok:3.12 LU, 126.57 BT (98 km BaratDaya MELONGUANE-SULUT), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.4, lokasi: 98 km BaratDaya MELONGUANE-SULUT, waktu:22-Nov-26 14:54:39 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261122145730.mmi.jpg</shakemap>
+     <timesent>22/11/2026 14:57:30WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>21-11-26</date>
+     <time>16:42:11 WIB</time>
+     <point><coordinates>127.51,-7.88</coordinates></point>
+     <latitude>7.88 LS</latitude>
+     <longitude>127.51 BT</longitude>
+     <magnitude>7.2</magnitude>
+     <depth>125 Km</depth>
+     <area>43 km BaratLaut MALUKUBRTDAYA</area>
+     <eventid>20261121164454</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:7.2, 21-Nov-26 16:42:11 WIB, Lok:7.88 LS, 127.51 BT (43 km BaratLaut MALUKUBRTDAYA), Kedlmn:125 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:7.2, lokasi: 43 km BaratLaut MALUKUBRTDAYA, waktu:21-Nov-26 16:42:11 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261121164454.mmi.jpg</shakemap>
+     <timesent>21/11/2026 16:44:54WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>20-11-26</date>
+     <time>20:09:01 WIB</time>
+     <point><coordinates>125.21,5.38</coordinates></point>
+     <latitude>5.38 LU</latitude>
+     <longitude>125.21 BT</longitude>
+     <magnitude>5.2</magnitude>
+     <depth>10 Km</depth>
+     <area>199 km BaratLaut TAHUNA-KEP.SANGIHE-SULUT</area>
+     <eventid>20261120201154</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.2, 20-Nov-26 20:09:01 WIB, Lok:5.38 LU, 125.21 BT (199 km BaratLaut TAHUNA-KEP.SANGIHE-SULUT), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.2, lokasi: 199 km BaratLaut TAHUNA-KEP.SANGIHE-SULUT, waktu:20-Nov-26 20:09:01 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261120201154.mmi.jpg</shakemap>
+     <timesent>20/11/2026 20:11:54WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>19-11-26</date>
+     <time>08:34:48 WIB</time>
+     <point><coordinates>96.56,0.47</coordinates></point>
+     <latitude>0.47 LU</latitude>
+     <longitude>96.56 BT</longitude>
+     <magnitude>5.4</magnitude>
+     <depth>12 Km</depth>
+     <area>114 km BaratDaya NIASBARAT-SUMUT</area>
+     <eventid>20261119083720</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.4, 19-Nov-26 08:34:48 WIB, Lok:0.47 LU, 96.56 BT (114 km BaratDaya NIASBARAT-SUMUT), Kedlmn:12 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.4, lokasi: 114 km BaratDaya NIASBARAT-SUMUT, waktu:19-Nov-26 08:34:48 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261119083720.mmi.jpg</shakemap>
+     <timesent>19/11/2026 08:37:20WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>18-11-26</date>
+     <time>11:41:32 WIB</time>
+     <point><coordinates>120.54,-8.17</coordinates></point>
+     <latitude>8.17 LS</latitude>
+     <longitude>120.54 BT</longitude>
+     <magnitude>5.8</magnitude>
+     <depth>10 Km</depth>
+     <area>49 km TimurLaut RUTENG-MANGGARAI-NTT</area>
+     <eventid>20261118114412</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.8, 18-Nov-26 11:41:32 WIB, Lok:8.17 LS, 120.54 BT (49 km TimurLaut RUTENG-MANGGARAI-NTT), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.8, lokasi: 49 km TimurLaut RUTENG-MANGGARAI-NTT, waktu:18-Nov-26 11:41:32 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261118114412.mmi.jpg</shakemap>
+     <timesent>18/11/2026 11:44:12WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>18-11-26</date>
+     <time>10:24:03 WIB</time>
+     <point><coordinates>136.73,-2.83</coordinates></point>
+     <latitude>2.83 LS</latitude>
+     <longitude>136.73 BT</longitude>
+     <magnitude>5.3</magnitude>
+     <depth>56 Km</depth>
+     <area>75 km BaratLaut INTANJAYA-PAPUATENGAH</area>
+     <eventid>20261118102643</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:5.3, 18-Nov-26 10:24:03 WIB, Lok:2.83 LS, 136.73 BT (75 km BaratLaut INTANJAYA-PAPUATENGAH), Kedlmn:56 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:5.3, lokasi: 75 km BaratLaut INTANJAYA-PAPUATENGAH, waktu:18-Nov-26 10:24:03 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261118102643.mmi.jpg</shakemap>
+     <timesent>18/11/2026 10:26:43WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>17-11-26</date>
+     <time>04:11:20 WIB</time>
+     <point><coordinates>131.62,-6.03</coordinates></point>
+     <latitude>6.03 LS</latitude>
+     <longitude>131.62 BT</longitude>
+     <magnitude>7.1</magnitude>
+     <depth>115 Km</depth>
+     <area>130 km BaratDaya MALUKUTENGGARA</area>
+     <eventid>20261117041408</eventid>
+     <potential>tidak berpotensi TSUNAMI</potential>
+     <subject>Gempa M>5</subject>
+     <headline>Info Gempa Mag:7.1, 17-Nov-26 04:11:20 WIB, Lok:6.03 LS, 131.62 BT (130 km BaratDaya MALUKUTENGGARA), Kedlmn:115 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi dengan kekuatan:7.1, lokasi: 130 km BaratDaya MALUKUTENGGARA, waktu:17-Nov-26 04:11:20 WIB, Gempa ini tidak berpotensi TSUNAMI</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261117041408.mmi.jpg</shakemap>
+     <timesent>17/11/2026 04:14:08WIB</timesent>
+  </info>
+</alert>

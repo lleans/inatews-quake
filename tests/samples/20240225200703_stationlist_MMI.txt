@@ -1,0 +1,80 @@
+,
+                                                Badan Meteorologi Klimatologi dan Geofisika                                                 
+                                            Laporan Kejadian Gempabumi Bidang Seismologi Teknik                                             
+                                   ======================================================================                                   
+Gempabumi 25 Februari 2024, jam  20: 7: 3 WIB, Mag:5.7, Lat:7.61°LS, Long:105.9°BT, Kedalaman:10 Km, Pusat gempa berada di laut 85 km BaratDaya Bayah
+
+--------------------------------------------------------------------------------------------------------------------------------------------
+|No | IdSta|                 Stasiun                            | Latitude| Longitude|  Jarak | MMI |PGA-EW(gal)|PGA-NS(gal)|PGA-UD(gal)|Site Class|
+--------------------------------------------------------------------------------------------------------------------------------------------
+|  1| RSJR | REIS Ciracap                                       |  -7.331 |  106.520 |  73.84 | III |   18.6798 |   23.7199 |    6.3847 |          |
+|  2| CSJI | Ciracap,Sukabumi,Jawa Barat                        |  -7.330 |  106.521 |  73.96 | III |   12.6900 |   15.2331 |    6.4268 |          |
+|  3| BLJR | REIS Bayah                                         |  -6.933 |  106.246 |  83.06 | III |    7.6450 |    8.4535 |    5.0352 |          |
+|  4| WLJI | Wonosalam,Lebak,Banten                             |  -6.831 |  105.891 |  85.27 |  IV |   12.0932 |    9.8255 |    4.4835 |          |
+|  5| TSJR | REIS Tegalbuleud                                   |  -7.423 |  106.719 |  91.26 |  V  |   29.6450 |   37.1979 |   17.6821 |          |
+|  6| MLJR | REIS Malingping                                    |  -6.779 |  106.020 |  92.00 |  IV |   12.7410 |   14.2688 |    5.1136 |          |
+|  7| CPJR | REIS Cikeusik                                      |  -6.729 |  105.872 |  96.64 |  IV |   17.5675 |   13.7925 |    5.6242 |          |
+|  8| PSJM | Pelabuhan Ratu,Sukabumi,Jawa Barat                 |  -6.969 |  106.549 |  99.62 | III |    3.0439 |    2.0541 |    1.5543 |          |
+|  9| CLJR | REIS Cigemblong                                    |  -6.735 |  106.159 |  99.97 |  IV |   19.9940 |   14.8882 |    4.7638 |          |
+| 10| LSJR | REIS Lengkong                                      |  -7.131 |  106.692 | 100.85 | III |   10.6967 |   10.0558 |    2.7695 |          |
+| 11| SPJR | REIS Sumur                                         |  -6.659 |  105.583 | 109.89 |  IV |   14.8588 |   15.3439 |    4.9216 |          |
+| 12| WSJM | Warungkiara,Sukabumi,Jawa Barat                    |  -6.975 |  106.725 | 113.70 |  IV |   12.4676 |    9.3453 |    6.4386 |          |
+| 13|SADLY | Station Gunung Kencana, Indonesia                  |  -6.574 |  106.074 | 115.31 | III |    3.6652 |    3.3026 |    1.6356 |          |
+| 14| JTJM | Jampang Tengah,Sukabumi,Jawa Barat                 |  -7.057 |  106.802 | 115.43 |  IV |   17.2451 |   14.3727 |    6.7346 |          |
+| 15| SSJR | REIS Sagaranten                                    |  -7.211 |  106.884 | 115.70 | III |   13.5465 |   14.0130 |    5.4537 |          |
+| 16| BSJR | REIS Banjarsari                                    |  -6.558 |  106.000 | 116.03 |  IV |   14.4903 |   14.1473 |    4.4678 |          |
+| 17| KSJR | REIS Kalapanungal                                  |  -6.831 |  106.662 | 119.15 |  IV |   11.0956 |    8.8582 |    4.7167 |          |
+| 18| TPJR | REIS Panimbang                                     |  -6.499 |  105.792 | 122.55 |  IV |    9.7853 |    8.3643 |    3.1419 |          |
+| 19| CSJR | REIS Cikembar                                      |  -6.972 |  106.824 | 122.65 | III |    7.0070 |    8.1389 |    3.0743 |          |
+| 20| CLJO | Gunung Gebas Serang Banten                         |  -6.566 |  106.404 | 127.19 | III |    8.7024 |    8.2418 |    3.4712 |    D     |
+| 21| GBJR | REIS Gunung Bunder                                 |  -6.642 |  106.681 | 136.33 | III |    2.1776 |    1.8208 |    0.8712 |          |
+| 22| JBJI | Jasinga,Bogor,Jawa Barat                           |  -6.484 |  106.470 | 138.58 | III |    3.8465 |    2.7460 |    1.6591 |          |
+| 23| DSJR | REIS Kadudampit                                    |  -6.846 |  106.924 | 139.76 | III |    8.4809 |    7.5480 |    3.6260 |          |
+| 24| SSJM | Sukaraja,Sukabumi,Jawa Barat                       |  -6.887 |  106.963 | 140.58 | III |    3.5966 |    5.0480 |    2.3050 |          |
+| 25| BALB | Pemkab Lebak                                       |  -6.362 |  106.251 | 142.55 | III |    3.7093 |    3.2830 |    1.6934 |    D     |
+| 26| GCJR | REIS Pagelaran                                     |  -7.206 |  107.143 | 142.65 | III |    3.3496 |    3.2409 |    1.7522 |          |
+| 27| SCJR | REIS Sukanagara                                    |  -7.098 |  107.132 | 145.74 | III |    5.2381 |    5.1303 |    2.4539 |          |
+| 28| CCJM | Campaka,Cianjur,Jawa Barat                         |  -7.017 |  107.140 | 150.24 |  IV |   26.8824 |   31.8284 |   11.1387 |          |
+| 29| CBJI | Station Citeko, Indonesia                          |  -6.698 |  106.935 | 151.12 | III |    4.0503 |    3.2242 |    1.1417 |    E     |
+| 30| KCJR | REIS Pasir Kelapa                                  |  -6.906 |  107.111 | 153.20 | III |   13.2398 |   12.7341 |    4.1140 |          |
+| 31| TASE | ORTN BRIN Serpong                                  |  -6.352 |  106.663 | 161.67 | III |    2.6274 |    1.9433 |    1.4504 |    D     |
+| 32| JARU | Stasiun Meteorologi Klas II Budiarto Curug         |  -6.287 |  106.564 | 162.76 | III |    4.2218 |    3.7612 |    1.7689 |    D     |
+| 33| SBJI | Station Serang, Indonesia                          |  -6.112 |  106.132 | 166.94 | III |    3.3202 |    4.3649 |    2.4608 |    D     |
+| 34| SCJM | Sukaluyu,Cianjur,Jawa Barat                        |  -6.844 |  107.222 | 167.28 | III |    1.9228 |    1.7689 |    1.5406 |          |
+| 35| ASJR | REIS Anyer                                         |  -6.064 |  105.921 | 170.31 | III |    1.3357 |    1.6974 |    0.6909 |          |
+| 36| JAUI | KAMPUS UI DEPOK                                    |  -6.367 |  106.827 | 170.32 | III |    2.0776 |    2.3255 |    1.0476 |    D     |
+| 37| JABI | Balai Besar Wilayah II Tangerang Selatan           |  -6.303 |  106.757 | 171.76 | III |    2.6274 |    1.8934 |    1.8120 |    D     |
+| 38| CCSR | REIS Ciwandan                                      |  -6.034 |  105.942 | 173.62 |  II |    0.8869 |    0.5557 |    0.4498 |          |
+| 39| CGJR | REIS Caringin-Garut                                |  -7.523 |  107.489 | 173.78 | III |    3.0713 |    3.9073 |    1.8845 |          |
+| 40| PTJI | Pondok Aren,Tangerang Selatan,Banten               |  -6.266 |  106.749 | 174.81 | III |    1.0290 |    1.4475 |    1.2152 |          |
+| 41| AMGI | KAMPUS STMKG                                       |  -6.265 |  106.749 | 174.85 | III |    1.2074 |    1.6435 |    2.3961 |    D     |
+| 42| JAPE | Stasiun Klimatologi Klas II Tangerang Selatan      |  -6.261 |  106.751 | 175.33 | III |    1.3514 |    1.4622 |    1.1446 |    D     |
+| 43| CBJM | Cipongkor,Bandung Barat,Jawa Barat                 |  -6.931 |  107.356 | 175.83 |  II |    2.4598 |    3.0106 |    1.0261 |          |
+| 44| PBJI | Station Type B, Pasir Jambu                        |  -7.087 |  107.476 | 181.62 | III |    3.2066 |    2.0423 |    1.0437 |          |
+| 45| JAKO | KANTOR BALAI KOTA JAKARTA                          |  -6.181 |  106.829 | 187.42 | III |    2.0139 |    2.3412 |    1.6180 |          |
+| 46| PSLI | Rajabasa P. Sibesi,Lampung Selatan,Lampung         |  -5.937 |  105.510 | 189.26 |  II |    0.8732 |    0.9026 |    0.6096 |          |
+| 47| PUSI | Kantor Pusat BMKG 1                                |  -6.156 |  106.841 | 190.52 | III |    1.9786 |    2.2099 |    1.0858 |    E     |
+| 48| CWJM | Cikalong Wetan,Bandung Barat,Jawa Barat            |  -6.742 |  107.445 | 194.20 | III |    3.5123 |    3.0311 |    1.1084 |          |
+| 49| PGJR | REIS Pameungpeuk                                   |  -7.646 |  107.728 | 199.84 |  II |    1.5298 |    1.3926 |    0.8007 |          |
+| 50| JPJI | Jatiluhur,Purwakarta,Jawa Barat                    |  -6.531 |  107.418 | 204.40 |  II |    0.5282 |    1.1662 |    0.8585 |          |
+| 51| ACBM | Type MR,Ayu Ciparay,Bandung,Jawa Barat             |  -7.030 |  107.683 | 205.29 | III |    3.5956 |    2.9341 |    1.9914 |          |
+| 52| BALE | Pos Observasi Geofisika Lembang                    |  -6.826 |  107.618 | 206.92 | III |    1.1633 |    1.4249 |    0.6801 |    D     |
+| 53| SLSN | BPBD Lampung Selatan                               |  -5.720 |  105.580 | 211.44 |  II |       nan |       nan |       nan |          |
+| 54|SPSJM | Station Serang Panjang, Jawa Barat                 |  -6.667 |  107.614 | 214.56 |  II |    1.4347 |    1.3779 |    0.6968 |          |
+| 55| GTJN | BPBD Garut - VSAT                                  |  -7.215 |  107.902 | 223.40 | III |    1.9267 |    1.8591 |    0.7948 |    D     |
+| 56| TSJM | Tanjungsiang,Subang,Jawa Barat                     |  -6.732 |  107.811 | 230.65 | III |    3.1536 |    2.0776 |    2.1246 |          |
+| 57| PSSM | Pematang Sawah,Tanggamus,Lampung                   |  -5.864 |  104.695 | 233.64 |  II |    1.1515 |    0.9261 |    0.2979 |          |
+| 58| KJJR | REIS BPBD Sumedang                                 |  -6.861 |  107.920 | 236.20 | III |    3.2301 |    3.1115 |    1.1035 |          |
+| 59| LATA | Stasiun Meteorologi Klas IV Maritim Tanjung Karang |  -5.455 |  105.311 | 246.56 |  I  |    0.1607 |    0.1186 |    0.2381 |    D     |
+| 60| LLSM | Limau,Tanggamus,Lampung                            |  -5.600 |  104.809 | 252.18 |  I  |    0.5723 |    0.3724 |    0.2078 |          |
+| 61| CIJI | Cipedes,Kota Tasikmalaya,Jawa Barat                |  -7.317 |  108.196 | 253.52 |  II |    1.7934 |    1.2554 |    0.5321 |          |
+| 62| TSJN | BPBD Tasikmalaya - VSAT                            |  -7.320 |  108.220 | 256.11 | III |    1.7611 |    1.6033 |    1.1799 |    D     |
+| 63| ILSN | Institut Teknologi Sumatera                        |  -5.361 |  105.312 | 256.66 |  II |    0.3577 |    0.3724 |    0.2372 |          |
+| 64| TOJI | Tomo,Sumedang,Jawa Barat                           |  -6.762 |  108.134 | 262.17 |  II |    0.6664 |    0.5312 |    0.3998 |          |
+| 65| CMJN | BPBD Ciamis                                        |  -7.328 |  108.363 | 271.65 | III |    2.4480 |    2.2873 |    0.5811 |          |
+| 66| LPJR | REIS Langkaplancar                                 |  -7.504 |  108.402 | 274.34 | III |    5.2940 |    6.1436 |    1.1437 |          |
+| 67| CIJM | Cikedung,Indramayu,Jawa Barat                      |  -6.493 |  108.185 | 279.39 |  II |    0.5204 |    0.5547 |    0.2803 |          |
+| 68| BKJI | Banjar,Kota Banjar,Jawa Barat                      |  -7.363 |  108.532 | 289.75 | III |    2.2295 |    2.9968 |    1.4886 |          |
+| 69| UTSI | Ulu Belu,Tanggamus,Lampung                         |  -5.313 |  104.551 | 294.04 |  II |    0.3675 |    0.5410 |    0.2117 |          |
+--------------------------------------------------------------------------------------------------------------------------------------------
+,

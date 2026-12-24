@@ -1,0 +1,559 @@
+openapi: 3.1.0
+info:
+  title: Indonesia quake API
+  version: 1.0.0
+  description: |
+    Earthquakes in and around Indonesia, read from the public files of BMKG, Indonesia's meteorology and
+    geophysics agency. One poller reads BMKG for everyone; pages get changes pushed within seconds.
+
+    **This service is unofficial.** For tsunami warnings and safety advice, follow
+    [BMKG](https://www.bmkg.go.id) and the local authorities.
+
+    **Values.** Times are UTC (ISO 8601 with `Z`). Distances and depths are in km, coordinates in decimal
+    degrees, with south and west negative. Magnitude and depth are rounded to 1 decimal, positions to 3.
+    `null` means BMKG has not published the value. The API never fills a gap with a guess.
+
+    **Ids.** BMKG has two id systems. `bmg2026yrvr` is the id in its quake list. `20261208080640` is the id of
+    an alert message: 14 digits, a WIB clock time. A strong quake can have two alert ids or more. Every address
+    here accepts any of them.
+
+    **Live updates.** Load `/v1/quakes`, then open `/v1/live` as a WebSocket. `seq` grows by 1 with every quake
+    message. After a reconnect, a gap in `seq`, or a `hello` whose `seq` is not the one you hold, load
+    `/v1/quakes` again. A withdrawn quake is announced that way: `seq` grows and every client gets a new `hello`.
+
+    **Limits** per client address and minute (an IPv6 /64 counts as one address): 300 requests to the lists,
+    the station history and the tsunamis, 120 to one quake's details and arrivals and to quake lists with `hours`
+    over 192 and `minMag` under 4.5, 60 new live connections. At most 50 live connections at once.
+    Over the limit the answer is `429` with `Retry-After` in seconds. When the live feed is full, a connection of the
+    network that holds the most may be closed with code 1013 to let another one in.
+servers:
+  - url: /
+tags:
+  - name: Quakes
+  - name: Live
+  - name: Tsunamis
+  - name: Stations
+  - name: Service
+paths:
+  /v1/quakes:
+    get:
+      tags: [Quakes]
+      operationId: listQuakes
+      summary: Recent quakes, newest first
+      description: |
+        Every quake since `allSince`, for at most 31 days. BMKG lists small quakes for 7 days; this service keeps
+        them for longer. Before that, only quakes from M4.5, or with an alert from BMKG, are included.
+      parameters:
+        - name: hours
+          in: query
+          description: How far back to go.
+          schema: { type: integer, minimum: 1, maximum: 2160, default: 168 }
+        - name: minMag
+          in: query
+          description: Smallest magnitude. Above 0, quakes without a magnitude are left out.
+          schema: { type: number, minimum: 0, maximum: 10, default: 0 }
+      responses:
+        "200":
+          description: The list.
+          content: { application/json: { schema: { $ref: "#/components/schemas/QuakeList" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NoData" }
+  /v1/quakes/{id}:
+    get:
+      tags: [Quakes]
+      operationId: getQuake
+      summary: Everything BMKG published about one quake
+      description: |
+        Alerts, revisions, felt reports, station readings, source mechanism, pictures and the written report.
+        BMKG adds most of it within the hour and moment tensors after days, so young quakes are read again often.
+      parameters: [{ $ref: "#/components/parameters/QuakeId" }]
+      responses:
+        "200":
+          description: The quake.
+          content: { application/json: { schema: { $ref: "#/components/schemas/QuakeDetail" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/UnknownQuake" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NoData" }
+  /v1/quakes/{id}/arrivals:
+    get:
+      tags: [Quakes]
+      operationId: getArrivals
+      summary: Recorded P and S arrival times at BMKG stations
+      description: |
+        BMKG publishes no arrival times. These come from GFZ (GEOFON), which runs some stations together with
+        BMKG, and are kept here so that GFZ is asked rarely. GFZ covers most quakes from M4.5, and is never asked
+        below M3.8. The first request for a quake can take several seconds.
+      parameters: [{ $ref: "#/components/parameters/QuakeId" }]
+      responses:
+        "200":
+          description: The arrivals, or why there are none.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Arrivals" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/UnknownQuake" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NoData" }
+  /v1/tsunamis:
+    get:
+      tags: [Tsunamis]
+      operationId: listTsunamis
+      summary: Every tsunami event in BMKG's warning messages, newest first
+      description: |
+        One entry per real event, with all its messages, warned coasts, tide gauge readings and maps. BMKG's list
+        holds the last 30 messages; events that left it stay here. Drills are never included.
+
+        Only a closing message from BMKG (PD-4) ends an event. Without one it is `active` for 24 hours after its
+        newest message and `unknown` after that. A new warning after a closing message makes it `active` again.
+
+        Load it again when `/v1/live` sends a quake whose `tsunami` changed, or a `hello`. Browsers keep the answer
+        and ask every time whether it still holds, so an unchanged list costs a 304 without a body.
+
+        Three things differ from BMKG's file: swapped latitude and longitude of a gauge are put right, a coast
+        listed twice in one message is given once, and a Biak gauge placed far from Biak is given at its harbour.
+      parameters:
+        - name: If-None-Match
+          in: header
+          description: The `ETag` of the copy you hold. Browsers send it by themselves.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The events.
+          headers:
+            ETag: { description: Changes with every new answer., schema: { type: string } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/TsunamiList" } } }
+        "304": { description: The copy you hold is still right. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NoData" }
+  /v1/live:
+    get:
+      tags: [Live]
+      operationId: live
+      summary: New and revised quakes, pushed (WebSocket)
+      description: |
+        Open this address as a WebSocket. Every message from the server is a JSON text of the shape `LiveMessage`;
+        the first is always `hello`. Clients may send only the text `ping`, which is answered with `pong`.
+        Anything else closes the connection with code 1008.
+      responses:
+        "101": { description: The connection is open. Messages have the shape of the LiveMessage schema. }
+        "426":
+          description: Not a WebSocket request.
+          content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          description: The live feed is full.
+          content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } }
+  /v1/stations:
+    get:
+      tags: [Stations]
+      operationId: listStations
+      summary: BMKG's seismic stations
+      description: |
+        BMKG's file puts 34 stations 10 to 380 km from where they are. They are given here at corrected positions:
+        BBJI, BNDI and PLAI as published by GFZ, 31 others as in BMKG's own reviewed station lists.
+      responses:
+        "200":
+          description: The stations.
+          content: { application/json: { schema: { $ref: "#/components/schemas/StationList" } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NoData" }
+  /v1/station-history:
+    get:
+      tags: [Stations]
+      operationId: stationHistory
+      summary: How strongly each station has shaken in past quakes
+      description: |
+        One answer for all stations, from the reviewed station lists BMKG publishes for some quakes, back to 2024.
+        Quakes without such a list are not in it, so a missing quake says nothing about the shaking. A quake with
+        several lists counts once, with the newest list. The answer is prepared in advance and grows as BMKG
+        publishes more lists.
+      responses:
+        "200":
+          description: The history.
+          content: { application/json: { schema: { $ref: "#/components/schemas/StationHistory" } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NoData" }
+  /v1/health:
+    get:
+      tags: [Service]
+      operationId: health
+      summary: Is BMKG answering?
+      responses:
+        "200":
+          description: The answer is 200 even when BMKG is down; read `ok`.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Health" } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+components:
+  parameters:
+    QuakeId:
+      name: id
+      in: path
+      required: true
+      description: Any id of the quake that BMKG's lists still have. For links, use the `id` of the quake.
+      schema: { type: string, pattern: "^(bmg[0-9]{4}[a-z]{4,6}|[0-9]{14})$" }
+      examples:
+        inner: { value: bmg2026yrvr }
+        alert: { value: "20261208080640" }
+  responses:
+    BadRequest:
+      description: The id or a query value is not valid (`bad_id`, `bad_query`).
+      content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } }
+    UnknownQuake:
+      description: BMKG's lists have no quake with this id (`unknown_quake`).
+      content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } }
+    RateLimited:
+      description: Too many requests from this address (`rate_limited`).
+      headers:
+        Retry-After: { description: Seconds to wait., schema: { type: integer } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } }
+    NoData:
+      description: The service has just started and nothing has come from BMKG yet (`no_data`).
+      headers:
+        Retry-After: { description: Seconds to wait., schema: { type: integer } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } }
+  schemas:
+    Time: { type: string, format: date-time, examples: ["2026-12-18T07:06:48.236Z"] }
+    Quake:
+      type: object
+      additionalProperties: false
+      required: [id, bmgId, wibIds, time, lat, lon, depth, mag, place, placeLang, reviewed, phases, felt, tsunami, firstSeen, updatedAt]
+      properties:
+        id: { type: string, description: Stable id for links. The bmgId when known, else the newest alert id. It can change once from the second to the first. }
+        bmgId: { type: [string, "null"] }
+        wibIds: { type: array, items: { type: string }, description: Ids of BMKG's alerts for this quake, newest first. }
+        time: { $ref: "#/components/schemas/Time" }
+        lat: { type: number }
+        lon: { type: number }
+        depth: { type: [number, "null"] }
+        mag: { type: [number, "null"] }
+        place: { type: string, description: As published by BMKG. }
+        placeLang: { type: string, enum: [en, id] }
+        reviewed: { type: [boolean, "null"], description: "true: BMKG status M (manual). false: A (automatic). null: not in BMKG's quake list." }
+        phases: { type: [integer, "null"], description: Wave readings BMKG used to locate it. }
+        felt: { type: [string, "null"], description: "BMKG's felt text, for example \"III Cianjur, II Cipanas\"." }
+        tsunami:
+          description: Set while a tsunami message exists for this quake.
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties: false
+              required: [subject, headline, ended]
+              properties:
+                subject: { type: string }
+                headline: { type: string }
+                ended: { type: boolean, description: true for the closing message (PD-4). }
+        firstSeen: { $ref: "#/components/schemas/Time" }
+        updatedAt: { $ref: "#/components/schemas/Time" }
+    QuakeList:
+      type: object
+      additionalProperties: false
+      required: [seq, generatedAt, allSince, quakes, source]
+      properties:
+        seq: { type: integer }
+        generatedAt: { $ref: "#/components/schemas/Time" }
+        allSince:
+          description: No quake of any size is missing since this moment. Null before BMKG's 7-day list was read once.
+          oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }]
+        quakes: { type: array, items: { $ref: "#/components/schemas/Quake" } }
+        source: { $ref: "#/components/schemas/SourceStatus" }
+    SourceStatus:
+      type: object
+      additionalProperties: false
+      required: [state, lastOkAt]
+      properties:
+        state: { type: string, enum: [ok, late, down], description: "ok: BMKG answers. late: no good answer for 30 s. down: none for 2 min." }
+        lastOkAt: { oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }] }
+    LiveMessage:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [type, seq, serverTime, source]
+          properties:
+            type: { const: hello }
+            seq: { type: integer }
+            serverTime: { $ref: "#/components/schemas/Time" }
+            source: { $ref: "#/components/schemas/SourceStatus" }
+        - type: object
+          additionalProperties: false
+          required: [type, seq, kind, quake, changed]
+          properties:
+            type: { const: quake }
+            seq: { type: integer }
+            kind: { type: string, enum: [new, update], description: '"new" means new to this service. Check `time` before treating it as recent.' }
+            quake: { $ref: "#/components/schemas/Quake" }
+            changed: { type: array, items: { type: string }, description: Fields of the quake that differ. Never firstSeen or updatedAt. }
+        - type: object
+          additionalProperties: false
+          required: [type, source]
+          properties:
+            type: { const: status }
+            source: { $ref: "#/components/schemas/SourceStatus" }
+    QuakeDetail:
+      type: object
+      additionalProperties: false
+      required: [quake, alerts, revisions, felt, shaking, focal, tensor, images, narrativeHtml]
+      properties:
+        quake: { $ref: "#/components/schemas/Quake" }
+        alerts: { type: array, items: { $ref: "#/components/schemas/Alert" }, description: Newest first. }
+        revisions: { type: array, items: { $ref: "#/components/schemas/Revision" }, description: Oldest first. }
+        felt: { type: array, items: { $ref: "#/components/schemas/FeltPlace" }, description: Strongest first. }
+        shaking: { type: array, items: { $ref: "#/components/schemas/StationShaking" }, description: "BMKG's reviewed station readings, strongest first." }
+        focal: { oneOf: [{ $ref: "#/components/schemas/Focal" }, { type: "null" }] }
+        tensor: { oneOf: [{ $ref: "#/components/schemas/MomentTensor" }, { type: "null" }] }
+        images: { type: array, items: { $ref: "#/components/schemas/DetailImage" }, description: Only files that exist. }
+        narrativeHtml:
+          type: [string, "null"]
+          description: BMKG's report in Indonesian. Only p, br, strong, b, em, i, u, h3, h4, ul, ol, li, sub and sup, without attributes.
+        incomplete: { const: true, description: "Only present when a file could not be fetched: a gap may be ours, not BMKG's. Ask again after a few seconds." }
+    Alert:
+      type: object
+      additionalProperties: false
+      required: [wibId, subject, headline, description, instructions, area, potential, felt, sentAt]
+      properties:
+        wibId: { type: string }
+        subject: { type: string }
+        headline: { type: string }
+        description: { type: string }
+        instructions: { type: array, items: { type: string } }
+        area: { type: string }
+        potential: { type: [string, "null"] }
+        felt: { type: [string, "null"] }
+        sentAt: { oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }] }
+    Revision:
+      type: object
+      additionalProperties: false
+      required: [at, minutesAfter, lat, lon, depth, phases, magType, mag, magCount, manual]
+      properties:
+        at: { $ref: "#/components/schemas/Time" }
+        minutesAfter: { type: number }
+        lat: { type: [number, "null"] }
+        lon: { type: [number, "null"] }
+        depth: { type: [number, "null"] }
+        phases: { type: [integer, "null"] }
+        magType: { type: [string, "null"], examples: [Mw(mB)] }
+        mag: { type: [number, "null"] }
+        magCount: { type: [integer, "null"], description: Station magnitudes used. }
+        manual: { type: boolean }
+    FeltPlace:
+      type: object
+      additionalProperties: false
+      required: [lo, hi, places]
+      properties:
+        lo: { type: integer, minimum: 1, maximum: 12, description: MMI }
+        hi: { type: integer, minimum: 1, maximum: 12, description: MMI }
+        places: { type: array, items: { type: string } }
+    StationShaking:
+      type: object
+      additionalProperties: false
+      required: [code, name, lat, lon, km, mmi, pgaEw, pgaNs, pgaUd, site]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        km: { type: [number, "null"], description: Distance from the epicentre. }
+        mmi: { type: [integer, "null"] }
+        pgaEw: { type: [number, "null"], description: "Peak ground acceleration east-west, in gal." }
+        pgaNs: { type: [number, "null"], description: "North-south, in gal." }
+        pgaUd: { type: [number, "null"], description: "Up-down, in gal." }
+        site: { type: [string, "null"], description: Site class. }
+    NodalPlane:
+      type: object
+      additionalProperties: false
+      required: [strike, dip, rake]
+      properties:
+        strike: { type: number }
+        dip: { type: number }
+        rake: { type: number }
+    Focal:
+      type: object
+      additionalProperties: false
+      required: [np1, np2, mw, depth]
+      properties:
+        np1: { $ref: "#/components/schemas/NodalPlane" }
+        np2: { $ref: "#/components/schemas/NodalPlane" }
+        mw: { type: [number, "null"] }
+        depth: { type: [number, "null"] }
+    MomentTensor:
+      type: object
+      additionalProperties: false
+      required: [np1, np2, mw, depth, stations, exponent, mrr, mtt, mpp, mrt, mrp, mtp]
+      properties:
+        np1: { $ref: "#/components/schemas/NodalPlane" }
+        np2: { $ref: "#/components/schemas/NodalPlane" }
+        mw: { type: [number, "null"] }
+        depth: { type: [number, "null"] }
+        stations: { type: [integer, "null"] }
+        exponent: { type: integer, description: Components are in 10^exponent N·m. }
+        mrr: { type: number }
+        mtt: { type: number }
+        mpp: { type: number }
+        mrt: { type: number }
+        mrp: { type: number }
+        mtp: { type: number }
+    DetailImage:
+      type: object
+      additionalProperties: false
+      required: [kind, url]
+      properties:
+        kind: { type: string, enum: [shakemap, shakemap-print, impact, station-map, station-list, report, focal, tensor, tsunami-warning, tsunami-arrival, tsunami-height] }
+        url: { type: string, format: uri, description: "On BMKG's own server." }
+    Arrivals:
+      type: object
+      additionalProperties: false
+      required: [state, gfzId, picks]
+      properties:
+        state: { type: string, enum: [found, none, skipped, error], description: "found: picks below. none: GFZ has nothing (yet). skipped: too small for GFZ. error: GFZ did not answer." }
+        gfzId: { type: [string, "null"] }
+        picks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, p, s, manual]
+            properties:
+              code: { type: string }
+              p: { oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }] }
+              s: { oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }] }
+              manual: { type: boolean }
+    Station:
+      type: object
+      additionalProperties: false
+      required: [code, name, lat, lon]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+    StationList:
+      type: object
+      additionalProperties: false
+      required: [stations]
+      properties:
+        stations: { type: array, items: { $ref: "#/components/schemas/Station" } }
+    StationHistory:
+      type: object
+      additionalProperties: false
+      required: [generatedAt, quakes, stations]
+      properties:
+        generatedAt: { $ref: "#/components/schemas/Time" }
+        quakes: { type: array, items: { $ref: "#/components/schemas/HistoryQuake" }, description: "One entry per real quake, newest first." }
+        stations:
+          type: object
+          description: By station code. Includes stations that are not in `/v1/stations`.
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            required: [name, lat, lon, readings]
+            properties:
+              name: { type: string }
+              lat: { type: number }
+              lon: { type: number }
+              readings: { type: array, items: { $ref: "#/components/schemas/HistoryReading" }, description: Newest first. }
+    HistoryQuake:
+      type: object
+      additionalProperties: false
+      required: [id, time, mag, depth, place, placeLang, open]
+      properties:
+        id: { type: string }
+        time: { $ref: "#/components/schemas/Time" }
+        mag: { type: [number, "null"] }
+        depth: { type: [number, "null"] }
+        place: { type: string }
+        placeLang: { type: string, enum: [en, id] }
+        open: { type: boolean, description: "Whether `/v1/quakes/{id}` can open it." }
+    HistoryReading:
+      type: object
+      additionalProperties: false
+      required: [quake, mmi, pga, km]
+      properties:
+        quake: { type: integer, minimum: 0, description: Index in `quakes`. }
+        mmi: { type: [integer, "null"] }
+        pga: { type: [number, "null"], description: "The largest of the three directions, in gal." }
+        km: { type: [number, "null"], description: Distance from the epicentre. }
+    TsunamiList:
+      type: object
+      additionalProperties: false
+      required: [generatedAt, events]
+      properties:
+        generatedAt: { $ref: "#/components/schemas/Time" }
+        events: { type: array, items: { $ref: "#/components/schemas/TsunamiEvent" } }
+    TsunamiEvent:
+      type: object
+      additionalProperties: false
+      required: [id, quakeId, state, time, lat, lon, depth, mag, place, placeLang, messages]
+      properties:
+        id: { type: string, pattern: "^[0-9]{14}$", description: Alert id of the first message seen for it. Never changes. }
+        quakeId: { type: [string, "null"], description: "What `/v1/quakes/{id}` can open." }
+        state: { type: string, enum: [active, ended, unknown], description: "ended: BMKG closed it. active: not closed, newest message under 24 h old. unknown: not closed, older than that." }
+        time: { $ref: "#/components/schemas/Time" }
+        lat: { type: number }
+        lon: { type: number }
+        depth: { type: [number, "null"] }
+        mag: { type: [number, "null"] }
+        place: { type: string, description: As in the newest message. }
+        placeLang: { type: string, enum: [en, id] }
+        messages: { type: array, items: { $ref: "#/components/schemas/TsunamiMessage" }, description: Newest first. }
+    TsunamiMessage:
+      type: object
+      additionalProperties: false
+      required: [wibId, stage, sentAt, headline, mag, lat, lon, maps, zones, gauges]
+      properties:
+        wibId: { type: string, pattern: "^[0-9]{14}$" }
+        stage: { type: string, description: "PD-1 first warning, PD-2 update, PD-3.x seen at gauges, PD-4 ended. A stage can repeat.", examples: [PD-3.1] }
+        sentAt: { oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }] }
+        headline: { type: string }
+        mag: { type: [number, "null"] }
+        lat: { type: number, description: This message's own epicentre. Its maps are centred on it. }
+        lon: { type: number }
+        maps:
+          type: object
+          description: Pictures on BMKG's own server. null when the message names no file.
+          additionalProperties: false
+          required: [warning, arrival, height]
+          properties:
+            warning: { type: [string, "null"], format: uri }
+            arrival: { type: [string, "null"], format: uri }
+            height: { type: [string, "null"], format: uri }
+        zones: { type: array, items: { $ref: "#/components/schemas/TsunamiZone" }, description: "In BMKG's order. Empty in the closing message." }
+        gauges: { type: array, items: { $ref: "#/components/schemas/TsunamiGauge" }, description: "Highest first. Empty in the closing message." }
+    TsunamiZone:
+      type: object
+      additionalProperties: false
+      required: [province, district, level, arrivalAt]
+      properties:
+        province: { type: string }
+        district: { type: string }
+        level: { type: string, enum: [awas, siaga, waspada], description: "awas: over 3 m. siaga: 0.5 to 3 m. waspada: under 0.5 m." }
+        arrivalAt: { description: "BMKG's forecast.", oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }] }
+    TsunamiGauge:
+      type: object
+      additionalProperties: false
+      required: [name, lat, lon, height, at]
+      properties:
+        name: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        height: { type: number, minimum: 0, description: "Measured at the tide gauge, in metres." }
+        at: { oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }] }
+    Health:
+      type: object
+      additionalProperties: false
+      required: [ok, source, clients, seq]
+      properties:
+        ok: { type: boolean }
+        source: { $ref: "#/components/schemas/SourceStatus" }
+        clients: { type: integer, description: Open live connections. }
+        seq: { type: integer }
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }

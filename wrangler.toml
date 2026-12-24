@@ -1,0 +1,43 @@
+name = "quake-api"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-12-01"
+# Cloudflare makes the DNS record and certificate itself. The website (lleans/inatews-web) has this address in
+# app/lib/api.ts and public/_headers.
+routes = [{ pattern = "inatews-api.lleans.dev", custom_domain = true }]
+
+[build]
+command = "worker-build --release"
+watch_dir = "src"
+
+# The one object that polls BMKG and holds the live connections. SQLite-backed, as the Free plan needs.
+[[durable_objects.bindings]]
+name = "QUAKE_HUB"
+class_name = "QuakeHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["QuakeHub"]
+
+# Requests per client address per 60 s. namespace_id must be unique in the Cloudflare account:
+# darma-proxy already uses 71001 to 71005.
+[[ratelimits]]
+name = "LIMIT_READ"
+namespace_id = "72001"
+simple = { limit = 300, period = 60 }
+
+[[ratelimits]]
+name = "LIMIT_DETAIL"
+namespace_id = "72002"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "LIMIT_LIVE"
+namespace_id = "72003"
+simple = { limit = 60, period = 60 }
+
+# /docs and /openapi.yaml: served by Cloudflare itself, so they cost no Worker request.
+[assets]
+directory = "./static"
+
+[observability.logs]
+enabled = true

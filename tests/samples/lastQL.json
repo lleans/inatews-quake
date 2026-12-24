@@ -1,0 +1,25 @@
+{
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "type": "Feature",
+            "properties": {
+                "id": "bmg2026zbcx",
+                "time": "2026-12-23 08:59:33.723673",
+                "mag": "2.159787",
+                "place": "Flores Region, Indonesia",
+                "fase": "10",
+                "status": "M",
+                "depth": "10.000000"
+            },
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    "121.550949",
+                    "-8.301980",
+                    1
+                ]
+            }
+        }
+    ]
+}

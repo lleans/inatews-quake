@@ -1,0 +1,44 @@
+,
+                                                 Badan Meteorologi Klimatologi dan Geofisika                                                  
+                                             Laporan Kejadian Gempabumi Bidang Seismologi Teknik                                              
+                               ================================================================================                               
+   Gempabumi 08 Desember 2026, jam  08: 3:46 WIB, Mag:5.3, Lat:8.26°LS, Long:116.69°BT, Kedalaman:10 Km, 31 km BaratLaut PULAUPANJANG-NTB
+    
+----------------------------------------------------------------------------------------------------------------------------------------------
+|No | IdSta|                 Stasiun                            |Latitude|Longitude|  Jarak | MMI |PGA-EW(gal)|PGA-NS(gal)|PGA-UD(gal)|Site|
+----------------------------------------------------------------------------------------------------------------------------------------------
+|  1| BYLI |                                Bayan,Lombok Utara  |  -8.227 |  116.420 |  30.79 | III |    9.4972 |   11.2955 |    5.4400 |    C     |
+|  2|WLTFM |                      Wanasaba, Nusa Tenggara Barat |  -8.518 |  116.541 |  33.73 |  IV |   35.5103 |   39.0148 |   13.9091 |    D     |
+|  3| USFM |                          Utan, Nusa Tenggara Barat |  -8.412 |  117.141 |  52.43 | III |    4.8177 |    5.0088 |    2.5813 |          |
+|  4| LTNI |              Lombok  Timur,  Nusa  Tenggara  Barat |  -8.750 |  116.480 |  59.06 |  II |    0.7232 |    0.6184 |    0.3753 |    B     |
+|  5|JSBFM |                       Jereweh, Nusa Tenggara Barat |  -8.872 |  116.816 |  69.14 | III |   28.4043 |   24.1305 |    3.7730 |          |
+|  6| ZALN |                      STA MET ZAINUDIN ABDUL MASJID |  -8.766 |  116.279 |  71.85 |  II |    2.3265 |    2.4314 |    1.3485 |          |
+|  7| PBLI |                               Pujut,Lombok Tengah  |  -8.822 |  116.278 |  76.82 | III |    5.4978 |    9.4776 |    1.9610 |    C     |
+|  8| CNLN |                                     ITDC Mandalika |  -8.890 |  116.283 |  82.72 |  II |    4.2738 |    4.3345 |    2.3108 |    C     |
+|  9| SUBE |                              STA MET SUMBAWA BESAR |  -8.488 |  117.413 |  83.07 |  IV |    7.3324 |    8.6387 |    4.6726 |    D     |
+| 10| LSNI |                                   Lunyuk,  Sumbawa |  -8.960 |  117.180 |  94.17 |  IV |   10.0391 |   10.1763 |    4.7177 |          |
+| 11|SLBFM |               Sekotong Tengah, Nusa Tenggara Barat |  -8.796 |  115.934 | 101.77 | III |    4.2728 |    4.9333 |    2.3461 |    D     |
+| 12|  KHK |                                Kahang-Kahang, Bali |  -8.364 |  115.610 | 118.78 |  II |    3.2938 |    2.6391 |    1.0114 |    C     |
+| 13| RSNI |                                   Ropang,  Sumbawa |  -8.910 |  117.560 | 119.28 |  II |    1.3808 |    2.4471 |    0.6840 |          |
+| 14|MAKBI |                                Manggis, Karangasem |  -8.487 |  115.505 | 132.12 |  II |    2.9723 |    1.8816 |    1.0398 |    D     |
+| 15| NKBI |                              Nusa Penida,Klungkung |  -8.726 |  115.526 | 137.43 |  II |    1.4455 |    1.2466 |    0.6556 |    A     |
+| 16|TEBBI |                                 Tejakula, Buleleng |  -8.151 |  115.373 | 144.76 |  I  |    0.5615 |    0.6017 |    0.2470 |          |
+| 17| ESNI |                                   Empang,  Sumbawa |  -8.850 |  117.960 | 153.57 |  II |    0.8732 |    1.3759 |    0.5713 |          |
+| 18| KBBI |                                   Kintamani,Bangli |  -8.286 |  115.255 | 157.21 | III |    3.4202 |    2.4608 |    1.1544 |          |
+| 19| DEMO |     Stasiun Meteorologi Klas I Ngurah Rai Denpasar |  -8.750 |  115.177 | 174.32 |  II |    0.8457 |    0.7017 |    0.3420 |          |
+| 20| TTBR |                                       REIS Tabanan |  -8.557 |  115.116 | 175.50 |  II |    0.7203 |    0.8536 |    0.7213 |    C     |
+| 21| TSNI |                     Tarano,  Nusa  Tenggara  Barat |  -8.710 |  118.280 | 181.12 | III |    2.2961 |    2.5157 |    0.7889 |          |
+| 22| RTBI |                                     Rangdo, Negare |  -8.460 |  114.942 | 192.80 |  I  |    0.1245 |    0.0941 |    0.1215 |    B     |
+| 23|GEBBI |                                 Gerokgak, Buleleng |  -8.164 |  114.714 | 216.92 |  I  |    0.3861 |    0.4675 |    0.2734 |    C     |
+| 24| BMNI |                                       STA MET BIMA |  -8.543 |  118.693 | 221.75 | III |    1.8277 |    1.7434 |    1.1172 |    E     |
+| 25| WBNI |                                        Wera,  Bima |  -8.303 |  118.887 | 240.96 |  II |    2.0276 |    3.0537 |    1.0182 |          |
+| 26| JAGI |                                 GEOFON Jajag, Java |  -8.470 |  114.152 | 279.33 |  I  |    0.1225 |    0.1235 |    0.0676 |    D     |
+| 27| WRJI |                                Curahdami,Bondowoso |  -7.811 |  113.746 | 327.08 |  I  |    0.0804 |    0.1107 |    0.0568 |    D     |
+| 28| WBSI |                           Waikabubak, Sumba (BMKG) |  -9.641 |  119.391 | 333.18 |  I  |    0.1617 |    0.1333 |    0.1147 |    C     |
+| 29| USTI |                       Umbu Ratu Nggay,Sumba Tengah |  -9.654 |  119.788 | 373.03 |  I  |    0.2538 |    0.2617 |    0.1098 |    C     |
+| 30|KHSSI |                     Katala Hamu Lingu, Sumba Timur |  -9.801 |  119.945 | 395.49 |  I  |    0.1225 |    0.0764 |    0.0549 |    C     |
+| 31| PPJI |                                       Tretes, Jawa |  -7.704 |  112.635 | 449.87 |  I  |    0.0206 |    0.0216 |    0.0137 |          |
+| 32|PSJCM |                         Pasimassungu, Kep. Selayar |  -7.060 |  120.620 | 452.27 |  I  |    0.1254 |    0.1372 |    0.0833 |          |
+| 33| BSSI |                          Benteng, P.Selayar (BMKG) |  -6.143 |  120.490 | 479.85 |  I  |    0.0461 |    0.0343 |    0.0333 |          |
+----------------------------------------------------------------------------------------------------------------------------------------------
+,

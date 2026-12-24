@@ -1,0 +1,479 @@
+{
+    "identifier": "Indonesia-InaTEWS-20241030093000-PD31",
+    "sender": "inatews@bmkg.go.id",
+    "sent": "2024-10-30T09:30:00WIB",
+    "status": "TES",
+    "msgType": "Alert",
+    "scope": "Public",
+    "code": "profile:BMKG-Versi:1",
+    "info": {
+        "event": "Gempabumi",
+        "date": "30-10-24",
+        "time": "09:00:00 WIB",
+        "point": {
+            "coordinates": "125.02,04.60"
+        },
+        "latitude": "04.60 LU",
+        "longitude": "125.02 BT",
+        "magnitude": "8.2",
+        "depth": "10 Km",
+        "area": "121 km BaratLaut TAHUNA-KEP.SANGIHE-SULUT",
+        "eventid": "pacwave_20241030090400",
+        "potential": "Potensi TSUNAMI untuk diteruskan pada masyarakat",
+        "subject": "Warning Tsunami PD-3.1",
+        "headline": "TES Peringatan Dini Tsunami untuk wilayah: SULUT,GORONTALO,SULTENG,MALUT,KALTIM,PAPUABARAT,PAPUA,SULBAR,SULTRA, Gempa Mag:8.2, 30-Oct-24 09:00:00 WIB, Lok:04.60 LU, 125.02 BT (121 km BaratLaut TAHUNA-KEP.SANGIHE-SULUT), Kedlmn:10 Km ::BMKG",
+        "description": "Peringatan Dini Tsunami, telah terjadi gempabumi dengan kekuatan:8.2, lokasi: 121 km BaratLaut TAHUNA-KEP.SANGIHE-SULUT, waktu:30-Oct-24 09:00:00 WIB,  berpotensi Tsunami di wilayah: SULUT,GORONTALO,SULTENG,MALUT,KALTIM,PAPUABARAT,PAPUA,SULBAR,SULTRA",
+        "instruction": "Ikuti arahan peringatan dini TSUNAMI dari BPBD, BNPB dan BMKG",
+        "shakemap": "pacwave_20241030090400.ssh.png",
+        "wzmap": "pacwave_20241030090400.ssh.png",
+        "ttmap": "pacwave_20241030090400.ssh.png",
+        "sshmap": "pacwave_20241030090400.ssh.png",
+        "instruction1": "Pemerintah Propinsi\/Kab\/Kota yang berada pada status \"Awas\" diharap memperhatikan dan segera mengarahkan masyarakat untuk melakukan evakuasi menyeluruh",
+        "instruction2": "Pemerintah Propinsi\/Kab\/Kota yang berada pada status \"Siaga\" diharap memperhatikan dan segera mengarahkan masyarakat untuk melakukan evakuasi",
+        "instruction3": "Pemerintah Propinsi\/Kab\/Kota yang berada pada status \"Waspada\" diharap memperhatikan dan segera mengarahkan masyarakat untuk menjauhi pantai dan tepian sungai",
+        "wzarea": [
+ {
+   "province": "SULUT",
+   "district": "KEPULAUAN SANGIHE",
+   "level": "AWAS",
+   "time": "09:01:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "MINAHASA-UTARA BAGIAN UTARA",
+   "level": "AWAS",
+   "time": "09:19:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "KOTA-MANADO",
+   "level": "AWAS",
+   "time": "09:19:30",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "MINAHASA BAGIAN UTARA",
+   "level": "AWAS",
+   "time": "09:22:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "KEPULAUAN TALAUD",
+   "level": "AWAS",
+   "time": "09:22:30",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "MINAHASA-SELATAN BAGIAN UTARA",
+   "level": "AWAS",
+   "time": "09:24:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "BOLAANGMONGONDOW BAGIAN UTARA",
+   "level": "AWAS",
+   "time": "09:29:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "GORONTALO",
+   "district": "GORONTALO BAGIAN UTARA",
+   "level": "AWAS",
+   "time": "09:35:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULTENG",
+   "district": "BUOL",
+   "level": "AWAS",
+   "time": "09:39:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "KEPULAUAN MINAHASA",
+   "level": "SIAGA",
+   "time": "09:23:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "KOTA-BITUNG",
+   "level": "SIAGA",
+   "time": "09:26:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "MALUT",
+   "district": "HALMAHERA",
+   "level": "SIAGA",
+   "time": "09:35:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "MINAHASA-UTARA BAGIAN SELATAN",
+   "level": "SIAGA",
+   "time": "09:39:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "MINAHASA BAGIAN SELATAN",
+   "level": "SIAGA",
+   "time": "09:40:30",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULTENG",
+   "district": "TOLI-TOLI",
+   "level": "SIAGA",
+   "time": "09:42:30",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "MALUT",
+   "district": "HALMAHERA-UTARA",
+   "level": "SIAGA",
+   "time": "09:44:30",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "MINAHASA-SELATAN BAGIAN SELATAN",
+   "level": "SIAGA",
+   "time": "09:48:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "MALUT",
+   "district": "KOTA-TERNATE",
+   "level": "SIAGA",
+   "time": "09:49:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULUT",
+   "district": "BOLAANGMONGONDOW BAGIAN SELATAN",
+   "level": "SIAGA",
+   "time": "09:51:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "MALUT",
+   "district": "KOTA-TIDORE",
+   "level": "SIAGA",
+   "time": "09:53:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULTENG",
+   "district": "DONGGALA BAGIAN UTARA",
+   "level": "SIAGA",
+   "time": "09:56:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "KALTIM",
+   "district": "BERAU",
+   "level": "SIAGA",
+   "time": "09:59:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "GORONTALO",
+   "district": "BONEBOLANGO",
+   "level": "SIAGA",
+   "time": "10:07:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULTENG",
+   "district": "BANGGAI BAGIAN UTARA",
+   "level": "SIAGA",
+   "time": "10:08:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "MALUT",
+   "district": "KEPULAUAN SULA",
+   "level": "SIAGA",
+   "time": "10:09:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULTENG",
+   "district": "BANGGAI BAGIAN SELATAN",
+   "level": "SIAGA",
+   "time": "10:11:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULTENG",
+   "district": "BANGGAI-KEPULAUAN",
+   "level": "SIAGA",
+   "time": "10:12:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULTENG",
+   "district": "DONGGALA BAGIAN BARAT",
+   "level": "SIAGA",
+   "time": "10:22:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULBAR",
+   "district": "MAMUJU BAGIAN UTARA",
+   "level": "SIAGA",
+   "time": "10:23:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "GORONTALO",
+   "district": "KOTA-GORONTALO",
+   "level": "SIAGA",
+   "time": "10:26:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "KALTIM",
+   "district": "NUNUKAN",
+   "level": "SIAGA",
+   "time": "10:27:30",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUABARAT",
+   "district": "SORONG BAGIAN UTARA",
+   "level": "SIAGA",
+   "time": "10:38:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULBAR",
+   "district": "MAJENE",
+   "level": "SIAGA",
+   "time": "10:39:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUABARAT",
+   "district": "MANOKWARI",
+   "level": "SIAGA",
+   "time": "10:41:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULBAR",
+   "district": "MAMUJU",
+   "level": "SIAGA",
+   "time": "10:46:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUA",
+   "district": "BIAKNUMFOR",
+   "level": "SIAGA",
+   "time": "11:01:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUA",
+   "district": "SUPIORI",
+   "level": "SIAGA",
+   "time": "11:03:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUA",
+   "district": "JAYAPURA",
+   "level": "SIAGA",
+   "time": "11:53:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUABARAT",
+   "district": "RAJAAMPAT BAGIAN UTARA",
+   "level": "WASPADA",
+   "time": "10:19:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "MALUKU",
+   "district": "BURU",
+   "level": "WASPADA",
+   "time": "10:26:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "MALUKU",
+   "district": "SERAM-BAGIAN-BARAT",
+   "level": "WASPADA",
+   "time": "10:30:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "MALUT",
+   "district": "HALMAHERA-TIMUR",
+   "level": "WASPADA",
+   "time": "10:31:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULTENG",
+   "district": "KEPULAUAN TOJOUNAUNA",
+   "level": "WASPADA",
+   "time": "10:33:30",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "GORONTALO",
+   "district": "POHUWATO",
+   "level": "WASPADA",
+   "time": "10:44:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUABARAT",
+   "district": "KOTA-SORONG",
+   "level": "WASPADA",
+   "time": "10:55:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "MALUKU",
+   "district": "SERAM BAGIAN TIMUR",
+   "level": "WASPADA",
+   "time": "11:15:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULBAR",
+   "district": "POLEWALIMAMASA",
+   "level": "WASPADA",
+   "time": "11:06:30",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SULTRA",
+   "district": "KOTA-KENDARI",
+   "level": "WASPADA",
+   "time": "11:18:30",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "KALTIM",
+   "district": "KOTA-BALIKPAPAN",
+   "level": "WASPADA",
+   "time": "11:28:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUA",
+   "district": "YAPEN",
+   "level": "WASPADA",
+   "time": "11:29:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUA",
+   "district": "SARMI",
+   "level": "WASPADA",
+   "time": "11:33:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUABARAT",
+   "district": "TELUKWONDAMA",
+   "level": "WASPADA",
+   "time": "11:35:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "KALTIM",
+   "district": "PENAJAM-PASER-UTARA",
+   "level": "WASPADA",
+   "time": "11:38:30",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "KALTIM",
+   "district": "PASIR",
+   "level": "WASPADA",
+   "time": "11:58:45",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUA TENGAH",
+   "district": "NABIRE",
+   "level": "WASPADA",
+   "time": "12:05:00",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "PAPUABARAT",
+   "district": "SORONG BAGIAN SELATAN",
+   "level": "WASPADA",
+   "time": "12:29:15",
+   "date": "2024-10-30"
+ },
+ {
+   "province": "SUMUT",
+   "district": "MANDAILING-NATAL BAGIAN SELATAN",
+   "level": "WASPADA",
+   "time": "14:51:00",
+   "date": "2024-10-30"
+ }
+],
+"obsarea":[
+ {
+   "location": "TAHUNA",
+   "loclatitude": 3.60,
+   "loclongitude": 125.50,
+   "time": "09:02",
+   "date": "2024-10-30",
+   "height": 3.1
+ },
+ {
+   "location": "MANADO",
+   "loclatitude": 1.50,
+   "loclongitude": 124.84,
+   "time": "09:19",
+   "date": "2024-10-30",
+   "height": 3.6
+ },
+ {
+   "location": "MELONGUANE",
+   "loclatitude": 4.00,
+   "loclongitude": 126.67,
+   "time": "09:22",
+   "date": "2024-10-30",
+   "height": 3.5
+ },
+ {
+   "location": "AMURANG",
+   "loclatitude": 1.20,
+   "loclongitude": 124.55,
+   "time": "09:25",
+   "date": "2024-10-30",
+   "height": 4.1
+ },
+ {
+   "location": "BITUNG",
+   "loclatitude": 1.44,
+   "loclongitude": 125.19,
+   "time": "09:26",
+   "date": "2024-10-30",
+   "height": 2.1
+ }
+],
+        "timesent": "30\/10\/2024 09:30:00WIB"
+    }
+}

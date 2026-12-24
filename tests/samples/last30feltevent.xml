@@ -1,0 +1,610 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>Indonesia-InaTEWS-felthistory-Eq-20261223055210</identifier>
+  <sender>inatews@bmkg.go.id</sender>
+  <sent>2026-12-23T05:52:10WIB</sent>
+  <status>Actual</status>
+  <msgType>Update</msgType>
+  <scope>Public</scope>
+  <code>profile:BMKG-Versi:1</code>
+  <info>
+     <event>Gempabumi</event>
+     <date>23-12-26</date>
+     <time>05:52:10 WIB</time>
+     <point><coordinates>107.09,-6.83</coordinates></point>
+     <latitude>6.83 LS</latitude>
+     <longitude>107.09 BT</longitude>
+     <magnitude>3.0</magnitude>
+     <depth>9 Km</depth>
+     <area>Pusat gempa berada di darat 5 km Barat Daya Kab. Cianjur</area>
+     <eventid>20261223055210</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.0, 23-Des-26 05:52:10 WIB, Lok:6.83 LS, 107.09 BT (Pusat gempa berada di darat 5 km Barat Daya Kab. Cianjur), Kedlmn:9 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.0, lokasi:Pusat gempa berada di darat 5 km Barat Daya Kab. Cianjur, waktu:23-Des-26 05:52:10 WIB, kedlmn:9 Km, gempa ini dirasakan(MMI):II - III Warungkondang, II Cilaku, II Cipanas, III Cianjur</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261223055210.mmi.jpg</shakemap>
+     <felt>II - III Warungkondang, II Cilaku, II Cipanas, III Cianjur</felt>
+     <timesent>23/12/2026 05:57:10WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>22-12-26</date>
+     <time>16:30:16 WIB</time>
+     <point><coordinates>104.31,-6.18</coordinates></point>
+     <latitude>6.18 LS</latitude>
+     <longitude>104.31 BT</longitude>
+     <magnitude>5.1</magnitude>
+     <depth>18 Km</depth>
+     <area>Pusat gempa berada di laut 87 km Barat Daya Tanggamus</area>
+     <eventid>20261222163016</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:5.1, 22-Des-26 16:30:16 WIB, Lok:6.18 LS, 104.31 BT (Pusat gempa berada di laut 87 km Barat Daya Tanggamus), Kedlmn:18 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:5.1, lokasi:Pusat gempa berada di laut 87 km Barat Daya Tanggamus, waktu:22-Des-26 16:30:16 WIB, kedlmn:18 Km, gempa ini dirasakan(MMI):III Bengkunat, III Pematang Sawah, III Lemong, II - III Liwa, II Semaka</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261222163016.mmi.jpg</shakemap>
+     <felt>III Bengkunat, III Pematang Sawah, III Lemong, II - III Liwa, II Semaka</felt>
+     <timesent>22/12/2026 16:35:16WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>22-12-26</date>
+     <time>16:11:55 WIB</time>
+     <point><coordinates>107.90,-8.04</coordinates></point>
+     <latitude>8.04 LS</latitude>
+     <longitude>107.90 BT</longitude>
+     <magnitude>4.2</magnitude>
+     <depth>20 Km</depth>
+     <area>Pusat gempa berada di laut 75 km arah Barat Daya Kab. Pangandaran</area>
+     <eventid>20261222161155</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:4.2, 22-Des-26 16:11:55 WIB, Lok:8.04 LS, 107.90 BT (Pusat gempa berada di laut 75 km arah Barat Daya Kab. Pangandaran), Kedlmn:20 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:4.2, lokasi:Pusat gempa berada di laut 75 km arah Barat Daya Kab. Pangandaran, waktu:22-Des-26 16:11:55 WIB, kedlmn:20 Km, gempa ini dirasakan(MMI):III Pamarican, III Batu Hiu, II-III Cimerak, II - III Cijulang, II Pangandaran, II Cibereum, II Ciwidey, II Cikadu, II Caringin, II Cikajang, II Cianjur, II Tarogong Selatan, II Mekar Wangi, II Pameungpeuk</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261222161155.mmi.jpg</shakemap>
+     <felt>III Pamarican, III Batu Hiu, II-III Cimerak, II - III Cijulang, II Pangandaran, II Cibereum, II Ciwidey, II Cikadu, II Caringin, II Cikajang, II Cianjur, II Tarogong Selatan, II Mekar Wangi, II Pameungpeuk</felt>
+     <timesent>22/12/2026 16:16:55WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>22-12-26</date>
+     <time>09:21:26 WIB</time>
+     <point><coordinates>120.68,-2.08</coordinates></point>
+     <latitude>2.08 LS</latitude>
+     <longitude>120.68 BT</longitude>
+     <magnitude>3.7</magnitude>
+     <depth>4 Km</depth>
+     <area>Pusat gempa berada di darat 64 km Timur Laut Luwu utara</area>
+     <eventid>20261222092126</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.7, 22-Des-26 09:21:26 WIB, Lok:2.08 LS, 120.68 BT (Pusat gempa berada di darat 64 km Timur Laut Luwu utara), Kedlmn:4 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.7, lokasi:Pusat gempa berada di darat 64 km Timur Laut Luwu utara, waktu:22-Des-26 09:21:26 WIB, kedlmn:4 Km, gempa ini dirasakan(MMI):II - III Poso</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261222092126.mmi.jpg</shakemap>
+     <felt>II - III Poso</felt>
+     <timesent>22/12/2026 09:26:26WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>20-12-26</date>
+     <time>13:45:43 WIB</time>
+     <point><coordinates>122.17,-2.75</coordinates></point>
+     <latitude>2.75 LS</latitude>
+     <longitude>122.17 BT</longitude>
+     <magnitude>3.8</magnitude>
+     <depth>5 Km</depth>
+     <area>Pusat gempa berada di laut 30 km timur Morowali</area>
+     <eventid>20261220134543</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.8, 20-Des-26 13:45:43 WIB, Lok:2.75 LS, 122.17 BT (Pusat gempa berada di laut 30 km timur Morowali), Kedlmn:5 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.8, lokasi:Pusat gempa berada di laut 30 km timur Morowali, waktu:20-Des-26 13:45:43 WIB, kedlmn:5 Km, gempa ini dirasakan(MMI):III Morowali</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261220134543.mmi.jpg</shakemap>
+     <felt>III Morowali</felt>
+     <timesent>20/12/2026 13:50:43WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>19-12-26</date>
+     <time>13:03:03 WIB</time>
+     <point><coordinates>130.44,-4.92</coordinates></point>
+     <latitude>4.92 LS</latitude>
+     <longitude>130.44 BT</longitude>
+     <magnitude>5.9</magnitude>
+     <depth>15 Km</depth>
+     <area>Pusat gempa berada di laut 201 km barat daya Seram Bagian Timur</area>
+     <eventid>20261219130303</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:5.9, 19-Des-26 13:03:03 WIB, Lok:4.92 LS, 130.44 BT (Pusat gempa berada di laut 201 km barat daya Seram Bagian Timur), Kedlmn:15 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:5.9, lokasi:Pusat gempa berada di laut 201 km barat daya Seram Bagian Timur, waktu:19-Des-26 13:03:03 WIB, kedlmn:15 Km, gempa ini dirasakan(MMI):II-III Banda</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261219130303.mmi.jpg</shakemap>
+     <felt>II-III Banda</felt>
+     <timesent>19/12/2026 13:08:03WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>18-12-26</date>
+     <time>18:39:42 WIB</time>
+     <point><coordinates>110.41,-8.05</coordinates></point>
+     <latitude>8.05 LS</latitude>
+     <longitude>110.41 BT</longitude>
+     <magnitude>3.1</magnitude>
+     <depth>11 Km</depth>
+     <area>Pusat gempa berada di darat 18 km selatan Bantul</area>
+     <eventid>20261218183942</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.1, 18-Des-26 18:39:42 WIB, Lok:8.05 LS, 110.41 BT (Pusat gempa berada di darat 18 km selatan Bantul), Kedlmn:11 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.1, lokasi:Pusat gempa berada di darat 18 km selatan Bantul, waktu:18-Des-26 18:39:42 WIB, kedlmn:11 Km, gempa ini dirasakan(MMI):II Pacitan</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261218183942.mmi.jpg</shakemap>
+     <felt>II Pacitan</felt>
+     <timesent>18/12/2026 18:44:42WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>18-12-26</date>
+     <time>14:06:49 WIB</time>
+     <point><coordinates>121.39,-9.74</coordinates></point>
+     <latitude>9.74 LS</latitude>
+     <longitude>121.39 BT</longitude>
+     <magnitude>6.8</magnitude>
+     <depth>98 Km</depth>
+     <area>Pusat gempa berada di laut 103 km barat laut Saburaijua</area>
+     <eventid>20261218140649</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:6.8, 18-Des-26 14:06:49 WIB, Lok:9.74 LS, 121.39 BT (Pusat gempa berada di laut 103 km barat laut Saburaijua), Kedlmn:98 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:6.8, lokasi:Pusat gempa berada di laut 103 km barat laut Saburaijua, waktu:18-Des-26 14:06:49 WIB, kedlmn:98 Km, gempa ini dirasakan(MMI):IV-V Saburaijua, IV Kab. Sumba Timur, III-IV Kab. Bima, III-IV Kota Bima, III-IV Kab. Sumbawa, III-IV Kab. Sumbawa Barat, III-IV Kab. Lombok Timur, III-IV Kab. Lombok Utara, III-IV Kota Mataram, III-IV Kab. Lombok Tengah, III-IV Kab. Ende, III Kab. Manggarai Barat, III Kab. Manggarai, III Kab. Sikka, III Kab. Rote, III Kab. Lembata, III Kab. Kupang, III Kota Kupang, II-III Kab. Sumba Barat Daya, II-III Denpasar, II Kab. Timor Tengah Selatan</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261218140649.mmi.jpg</shakemap>
+     <felt>IV-V Saburaijua, IV Kab. Sumba Timur, III-IV Kab. Bima, III-IV Kota Bima, III-IV Kab. Sumbawa, III-IV Kab. Sumbawa Barat, III-IV Kab. Lombok Timur, III-IV Kab. Lombok Utara, III-IV Kota Mataram, III-IV Kab. Lombok Tengah, III-IV Kab. Ende, III Kab. Manggarai Barat, III Kab. Manggarai, III Kab. Sikka, III Kab. Rote, III Kab. Lembata, III Kab. Kupang, III Kota Kupang, II-III Kab. Sumba Barat Daya, II-III Denpasar, II Kab. Timor Tengah Selatan</felt>
+     <timesent>18/12/2026 14:11:49WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>18-12-26</date>
+     <time>11:31:14 WIB</time>
+     <point><coordinates>100.45,-0.48</coordinates></point>
+     <latitude>0.48 LS</latitude>
+     <longitude>100.45 BT</longitude>
+     <magnitude>3.3</magnitude>
+     <depth>5 Km</depth>
+     <area>Pusat gempa berada di darat 7 km timur Padang Panjang</area>
+     <eventid>20261218113114</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.3, 18-Des-26 11:31:14 WIB, Lok:0.48 LS, 100.45 BT (Pusat gempa berada di darat 7 km timur Padang Panjang), Kedlmn:5 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.3, lokasi:Pusat gempa berada di darat 7 km timur Padang Panjang, waktu:18-Des-26 11:31:14 WIB, kedlmn:5 Km, gempa ini dirasakan(MMI):II - III Padang Panjang, II - III Tanah Datar</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261218113114.mmi.jpg</shakemap>
+     <felt>II - III Padang Panjang, II - III Tanah Datar</felt>
+     <timesent>18/12/2026 11:36:14WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>17-12-26</date>
+     <time>09:48:19 WIB</time>
+     <point><coordinates>121.81,-4.07</coordinates></point>
+     <latitude>4.07 LS</latitude>
+     <longitude>121.81 BT</longitude>
+     <magnitude>2.8</magnitude>
+     <depth>10 Km</depth>
+     <area>Pusat gempa berada di darat 9 km Barat Daya Kolaka Timur</area>
+     <eventid>20261217094819</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:2.8, 17-Des-26 09:48:19 WIB, Lok:4.07 LS, 121.81 BT (Pusat gempa berada di darat 9 km Barat Daya Kolaka Timur), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:2.8, lokasi:Pusat gempa berada di darat 9 km Barat Daya Kolaka Timur, waktu:17-Des-26 09:48:19 WIB, kedlmn:10 Km, gempa ini dirasakan(MMI):II - III Kolaka Timur</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261217094819.mmi.jpg</shakemap>
+     <felt>II - III Kolaka Timur</felt>
+     <timesent>17/12/2026 09:53:19WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>16-12-26</date>
+     <time>07:47:27 WIB</time>
+     <point><coordinates>120.39,-8.33</coordinates></point>
+     <latitude>8.33 LS</latitude>
+     <longitude>120.39 BT</longitude>
+     <magnitude>3.8</magnitude>
+     <depth>9 Km</depth>
+     <area>Pusat gempa berada di laut 33 km utara Ruteng Manggarai NTT</area>
+     <eventid>20261216074727</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.8, 16-Des-26 07:47:27 WIB, Lok:8.33 LS, 120.39 BT (Pusat gempa berada di laut 33 km utara Ruteng Manggarai NTT), Kedlmn:9 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.8, lokasi:Pusat gempa berada di laut 33 km utara Ruteng Manggarai NTT, waktu:16-Des-26 07:47:27 WIB, kedlmn:9 Km, gempa ini dirasakan(MMI):III Kab. Manggarai</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261216074727.mmi.jpg</shakemap>
+     <felt>III Kab. Manggarai</felt>
+     <timesent>16/12/2026 07:52:27WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>15-12-26</date>
+     <time>18:51:58 WIB</time>
+     <point><coordinates>120.34,-0.95</coordinates></point>
+     <latitude>0.95 LS</latitude>
+     <longitude>120.34 BT</longitude>
+     <magnitude>3.0</magnitude>
+     <depth>5 Km</depth>
+     <area>Pusat gempa berada di laut 68 km Barat Laut Poso</area>
+     <eventid>20261215185158</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.0, 15-Des-26 18:51:58 WIB, Lok:0.95 LS, 120.34 BT (Pusat gempa berada di laut 68 km Barat Laut Poso), Kedlmn:5 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.0, lokasi:Pusat gempa berada di laut 68 km Barat Laut Poso, waktu:15-Des-26 18:51:58 WIB, kedlmn:5 Km, gempa ini dirasakan(MMI):II-III Parigi</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261215185158.mmi.jpg</shakemap>
+     <felt>II-III Parigi</felt>
+     <timesent>15/12/2026 18:56:58WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>15-12-26</date>
+     <time>18:17:09 WIB</time>
+     <point><coordinates>120.33,-0.96</coordinates></point>
+     <latitude>0.96 LS</latitude>
+     <longitude>120.33 BT</longitude>
+     <magnitude>3.2</magnitude>
+     <depth>11 Km</depth>
+     <area>Pusat gempa berada di darat 67 km barat laut Poso</area>
+     <eventid>20261215181709</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.2, 15-Des-26 18:17:09 WIB, Lok:0.96 LS, 120.33 BT (Pusat gempa berada di darat 67 km barat laut Poso), Kedlmn:11 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.2, lokasi:Pusat gempa berada di darat 67 km barat laut Poso, waktu:15-Des-26 18:17:09 WIB, kedlmn:11 Km, gempa ini dirasakan(MMI):II-III Parigi</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261215181709.mmi.jpg</shakemap>
+     <felt>II-III Parigi</felt>
+     <timesent>15/12/2026 18:22:09WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>12-12-26</date>
+     <time>09:05:55 WIB</time>
+     <point><coordinates>118.47,-8.18</coordinates></point>
+     <latitude>8.18 LS</latitude>
+     <longitude>118.47 BT</longitude>
+     <magnitude>3.8</magnitude>
+     <depth>10 Km</depth>
+     <area>Pusat gempa berada di laut 39 km utara Dompu</area>
+     <eventid>20261212090555</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.8, 12-Des-26 09:05:55 WIB, Lok:8.18 LS, 118.47 BT (Pusat gempa berada di laut 39 km utara Dompu), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.8, lokasi:Pusat gempa berada di laut 39 km utara Dompu, waktu:12-Des-26 09:05:55 WIB, kedlmn:10 Km, gempa ini dirasakan(MMI):III Bima</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261212090555.mmi.jpg</shakemap>
+     <felt>III Bima</felt>
+     <timesent>12/12/2026 09:10:55WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>11-12-26</date>
+     <time>15:26:07 WIB</time>
+     <point><coordinates>96.80,4.72</coordinates></point>
+     <latitude>4.72 LU</latitude>
+     <longitude>96.80 BT</longitude>
+     <magnitude>3.8</magnitude>
+     <depth>3 Km</depth>
+     <area>Pusat gempa berada di darat 7 km barat Bener Meriah</area>
+     <eventid>20261211152607</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.8, 11-Des-26 15:26:07 WIB, Lok:4.72 LU, 96.80 BT (Pusat gempa berada di darat 7 km barat Bener Meriah), Kedlmn:3 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.8, lokasi:Pusat gempa berada di darat 7 km barat Bener Meriah, waktu:11-Des-26 15:26:07 WIB, kedlmn:3 Km, gempa ini dirasakan(MMI):III-IV Bener Meriah, III-IV Aceh Tengah</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261211152607.mmi.jpg</shakemap>
+     <felt>III-IV Bener Meriah, III-IV Aceh Tengah</felt>
+     <timesent>11/12/2026 15:31:07WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>10-12-26</date>
+     <time>18:55:11 WIB</time>
+     <point><coordinates>104.65,-5.35</coordinates></point>
+     <latitude>5.35 LS</latitude>
+     <longitude>104.65 BT</longitude>
+     <magnitude>3.5</magnitude>
+     <depth>2 Km</depth>
+     <area>Pusat gempa berada di darat 15 km Utara Tanggamus</area>
+     <eventid>20261210185511</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.5, 10-Des-26 18:55:11 WIB, Lok:5.35 LS, 104.65 BT (Pusat gempa berada di darat 15 km Utara Tanggamus), Kedlmn:2 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.5, lokasi:Pusat gempa berada di darat 15 km Utara Tanggamus, waktu:10-Des-26 18:55:11 WIB, kedlmn:2 Km, gempa ini dirasakan(MMI):III Tanggamus</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261210185511.mmi.jpg</shakemap>
+     <felt>III Tanggamus</felt>
+     <timesent>10/12/2026 19:00:11WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>10-12-26</date>
+     <time>17:53:29 WIB</time>
+     <point><coordinates>116.04,-8.54</coordinates></point>
+     <latitude>8.54 LS</latitude>
+     <longitude>116.04 BT</longitude>
+     <magnitude>3.6</magnitude>
+     <depth>7 Km</depth>
+     <area>Pusat gempa berada di laut 19 km barat laut Lombok Barat</area>
+     <eventid>20261210175329</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.6, 10-Des-26 17:53:29 WIB, Lok:8.54 LS, 116.04 BT (Pusat gempa berada di laut 19 km barat laut Lombok Barat), Kedlmn:7 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.6, lokasi:Pusat gempa berada di laut 19 km barat laut Lombok Barat, waktu:10-Des-26 17:53:29 WIB, kedlmn:7 Km, gempa ini dirasakan(MMI):III Kota Mataram , III Kab. Lombok Barat, II Kab. Lombok Tengah</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261210175329.mmi.jpg</shakemap>
+     <felt>III Kota Mataram , III Kab. Lombok Barat, II Kab. Lombok Tengah</felt>
+     <timesent>10/12/2026 17:58:29WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>10-12-26</date>
+     <time>15:17:47 WIB</time>
+     <point><coordinates>104.63,-5.34</coordinates></point>
+     <latitude>5.34 LS</latitude>
+     <longitude>104.63 BT</longitude>
+     <magnitude>3.3</magnitude>
+     <depth>5 Km</depth>
+     <area>Pusat gempa berada di darat 16 km utara Tanggamus</area>
+     <eventid>20261210151747</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.3, 10-Des-26 15:17:47 WIB, Lok:5.34 LS, 104.63 BT (Pusat gempa berada di darat 16 km utara Tanggamus), Kedlmn:5 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.3, lokasi:Pusat gempa berada di darat 16 km utara Tanggamus, waktu:10-Des-26 15:17:47 WIB, kedlmn:5 Km, gempa ini dirasakan(MMI):II Tanggamus</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261210151747.mmi.jpg</shakemap>
+     <felt>II Tanggamus</felt>
+     <timesent>10/12/2026 15:22:47WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>10-12-26</date>
+     <time>09:56:47 WIB</time>
+     <point><coordinates>95.69,5.30</coordinates></point>
+     <latitude>5.30 LU</latitude>
+     <longitude>95.69 BT</longitude>
+     <magnitude>4.6</magnitude>
+     <depth>12 Km</depth>
+     <area>Pusat gempa berada di darat 11 km timur laut Jantho, Aceh Besar</area>
+     <eventid>20261210095647</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:4.6, 10-Des-26 09:56:47 WIB, Lok:5.30 LU, 95.69 BT (Pusat gempa berada di darat 11 km timur laut Jantho, Aceh Besar), Kedlmn:12 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:4.6, lokasi:Pusat gempa berada di darat 11 km timur laut Jantho, Aceh Besar, waktu:10-Des-26 09:56:47 WIB, kedlmn:12 Km, gempa ini dirasakan(MMI):IV Banda Aceh, IV Aceh Besar, III Aceh Jaya, III Sigli, III Pidie Jaya</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261210095647.mmi.jpg</shakemap>
+     <felt>IV Banda Aceh, IV Aceh Besar, III Aceh Jaya, III Sigli, III Pidie Jaya</felt>
+     <timesent>10/12/2026 10:01:47WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>10-12-26</date>
+     <time>01:01:21 WIB</time>
+     <point><coordinates>111.44,-8.89</coordinates></point>
+     <latitude>8.89 LS</latitude>
+     <longitude>111.44 BT</longitude>
+     <magnitude>5.3</magnitude>
+     <depth>10 Km</depth>
+     <area>Pusat gempa berada di laut 87 km tenggara Pacitan</area>
+     <eventid>20261210010121</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:5.3, 10-Des-26 01:01:21 WIB, Lok:8.89 LS, 111.44 BT (Pusat gempa berada di laut 87 km tenggara Pacitan), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:5.3, lokasi:Pusat gempa berada di laut 87 km tenggara Pacitan, waktu:10-Des-26 01:01:21 WIB, kedlmn:10 Km, gempa ini dirasakan(MMI):III Malang, II-III Pacitan, II-III Trenggalek, II Bantul, II Kulonprogo, II Nganjuk, II Ponorogo, II Tulungagung</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261210010121.mmi.jpg</shakemap>
+     <felt>III Malang, II-III Pacitan, II-III Trenggalek, II Bantul, II Kulonprogo, II Nganjuk, II Ponorogo, II Tulungagung</felt>
+     <timesent>10/12/2026 01:06:21WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>09-12-26</date>
+     <time>19:03:12 WIB</time>
+     <point><coordinates>104.83,-6.20</coordinates></point>
+     <latitude>6.20 LS</latitude>
+     <longitude>104.83 BT</longitude>
+     <magnitude>4.6</magnitude>
+     <depth>8 Km</depth>
+     <area>Pusat gempa berada di laut 82 km Selatan Tanggamus</area>
+     <eventid>20261209190312</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:4.6, 09-Des-26 19:03:12 WIB, Lok:6.20 LS, 104.83 BT (Pusat gempa berada di laut 82 km Selatan Tanggamus), Kedlmn:8 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:4.6, lokasi:Pusat gempa berada di laut 82 km Selatan Tanggamus, waktu:09-Des-26 19:03:12 WIB, kedlmn:8 Km, gempa ini dirasakan(MMI):II Bandar Lampung, II Pesawaran</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261209190312.mmi.jpg</shakemap>
+     <felt>II Bandar Lampung, II Pesawaran</felt>
+     <timesent>09/12/2026 19:08:12WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>08-12-26</date>
+     <time>23:27:39 WIB</time>
+     <point><coordinates>116.04,-8.55</coordinates></point>
+     <latitude>8.55 LS</latitude>
+     <longitude>116.04 BT</longitude>
+     <magnitude>2.6</magnitude>
+     <depth>14 Km</depth>
+     <area>Pusat gempa berada di laut 18 km Barat Laut Lombok Barat</area>
+     <eventid>20261208232739</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:2.6, 08-Des-26 23:27:39 WIB, Lok:8.55 LS, 116.04 BT (Pusat gempa berada di laut 18 km Barat Laut Lombok Barat), Kedlmn:14 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:2.6, lokasi:Pusat gempa berada di laut 18 km Barat Laut Lombok Barat, waktu:08-Des-26 23:27:39 WIB, kedlmn:14 Km, gempa ini dirasakan(MMI):II Mataram, II Kab. Lombok Tengah</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261208232739.mmi.jpg</shakemap>
+     <felt>II Mataram, II Kab. Lombok Tengah</felt>
+     <timesent>08/12/2026 23:32:39WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>08-12-26</date>
+     <time>23:16:33 WIB</time>
+     <point><coordinates>122.67,-4.10</coordinates></point>
+     <latitude>4.10 LS</latitude>
+     <longitude>122.67 BT</longitude>
+     <magnitude>2.6</magnitude>
+     <depth>5 Km</depth>
+     <area>Pusat gempa berada di laut 23 km Tenggara Kendari</area>
+     <eventid>20261208231633</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:2.6, 08-Des-26 23:16:33 WIB, Lok:4.10 LS, 122.67 BT (Pusat gempa berada di laut 23 km Tenggara Kendari), Kedlmn:5 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:2.6, lokasi:Pusat gempa berada di laut 23 km Tenggara Kendari, waktu:08-Des-26 23:16:33 WIB, kedlmn:5 Km, gempa ini dirasakan(MMI):II-III Moramo</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261208231633.mmi.jpg</shakemap>
+     <felt>II-III Moramo</felt>
+     <timesent>08/12/2026 23:21:33WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>08-12-26</date>
+     <time>11:06:51 WIB</time>
+     <point><coordinates>116.69,-8.32</coordinates></point>
+     <latitude>8.32 LS</latitude>
+     <longitude>116.69 BT</longitude>
+     <magnitude>3.7</magnitude>
+     <depth>11 Km</depth>
+     <area>Pusat gempa berada di laut 27 km barat laut Pulau Panjang</area>
+     <eventid>20261208110651</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.7, 08-Des-26 11:06:51 WIB, Lok:8.32 LS, 116.69 BT (Pusat gempa berada di laut 27 km barat laut Pulau Panjang), Kedlmn:11 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.7, lokasi:Pusat gempa berada di laut 27 km barat laut Pulau Panjang, waktu:08-Des-26 11:06:51 WIB, kedlmn:11 Km, gempa ini dirasakan(MMI):III Lombok Timur, II Lombok Utara</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261208110651.mmi.jpg</shakemap>
+     <felt>III Lombok Timur, II Lombok Utara</felt>
+     <timesent>08/12/2026 11:11:51WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>08-12-26</date>
+     <time>08:03:46 WIB</time>
+     <point><coordinates>116.69,-8.26</coordinates></point>
+     <latitude>8.26 LS</latitude>
+     <longitude>116.69 BT</longitude>
+     <magnitude>5.3</magnitude>
+     <depth>10 Km</depth>
+     <area>Pusat gempa berada di laut 31 km barat laut Pulau Panjang</area>
+     <eventid>20261208080346</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:5.3, 08-Des-26 08:03:46 WIB, Lok:8.26 LS, 116.69 BT (Pusat gempa berada di laut 31 km barat laut Pulau Panjang), Kedlmn:10 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:5.3, lokasi:Pusat gempa berada di laut 31 km barat laut Pulau Panjang, waktu:08-Des-26 08:03:46 WIB, kedlmn:10 Km, gempa ini dirasakan(MMI):III Kab. Lombok Utara, III Kab. Lombok Timur, III Kota Mataram, III Kab. Lombok Barat, III Kab. Sumbawa Barat, III Kab. Sumbawa, II-III Kab. Lombok Tengah, II-III Bima</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261208080346.mmi.jpg</shakemap>
+     <felt>III Kab. Lombok Utara, III Kab. Lombok Timur, III Kota Mataram, III Kab. Lombok Barat, III Kab. Sumbawa Barat, III Kab. Sumbawa, II-III Kab. Lombok Tengah, II-III Bima</felt>
+     <timesent>08/12/2026 08:08:46WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>07-12-26</date>
+     <time>21:51:13 WIB</time>
+     <point><coordinates>120.61,-8.22</coordinates></point>
+     <latitude>8.22 LS</latitude>
+     <longitude>120.61 BT</longitude>
+     <magnitude>4.5</magnitude>
+     <depth>7 Km</depth>
+     <area>Pusat gempa berada di laut 47 km utara Ruteng, Manggarai</area>
+     <eventid>20261207215113</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:4.5, 07-Des-26 21:51:13 WIB, Lok:8.22 LS, 120.61 BT (Pusat gempa berada di laut 47 km utara Ruteng, Manggarai), Kedlmn:7 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:4.5, lokasi:Pusat gempa berada di laut 47 km utara Ruteng, Manggarai, waktu:07-Des-26 21:51:13 WIB, kedlmn:7 Km, gempa ini dirasakan(MMI):III Kab. Manggarai</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261207215113.mmi.jpg</shakemap>
+     <felt>III Kab. Manggarai</felt>
+     <timesent>07/12/2026 21:56:13WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>07-12-26</date>
+     <time>14:10:25 WIB</time>
+     <point><coordinates>123.12,-0.16</coordinates></point>
+     <latitude>0.16 LS</latitude>
+     <longitude>123.12 BT</longitude>
+     <magnitude>4.7</magnitude>
+     <depth>95 Km</depth>
+     <area>Pusat gempa berada di 77 km Selatan Bone Bolango</area>
+     <eventid>20261207141025</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:4.7, 07-Des-26 14:10:25 WIB, Lok:0.16 LS, 123.12 BT (Pusat gempa berada di 77 km Selatan Bone Bolango), Kedlmn:95 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:4.7, lokasi:Pusat gempa berada di 77 km Selatan Bone Bolango, waktu:07-Des-26 14:10:25 WIB, kedlmn:95 Km, gempa ini dirasakan(MMI):II Kota Gorontalo, II Bone Bolango</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261207141025.mmi.jpg</shakemap>
+     <felt>II Kota Gorontalo, II Bone Bolango</felt>
+     <timesent>07/12/2026 14:15:25WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>07-12-26</date>
+     <time>07:49:06 WIB</time>
+     <point><coordinates>134.64,-1.05</coordinates></point>
+     <latitude>1.05 LS</latitude>
+     <longitude>134.64 BT</longitude>
+     <magnitude>4.3</magnitude>
+     <depth>11 Km</depth>
+     <area>Pusat gempa berada di laut 21 km Barat Daya PulauNumfor</area>
+     <eventid>20261207074906</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:4.3, 07-Des-26 07:49:06 WIB, Lok:1.05 LS, 134.64 BT (Pusat gempa berada di laut 21 km Barat Daya PulauNumfor), Kedlmn:11 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:4.3, lokasi:Pusat gempa berada di laut 21 km Barat Daya PulauNumfor, waktu:07-Des-26 07:49:06 WIB, kedlmn:11 Km, gempa ini dirasakan(MMI):II Kab. Biak Numfor</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261207074906.mmi.jpg</shakemap>
+     <felt>II Kab. Biak Numfor</felt>
+     <timesent>07/12/2026 07:54:06WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>06-12-26</date>
+     <time>13:03:18 WIB</time>
+     <point><coordinates>113.07,-6.25</coordinates></point>
+     <latitude>6.25 LS</latitude>
+     <longitude>113.07 BT</longitude>
+     <magnitude>5.1</magnitude>
+     <depth>595 Km</depth>
+     <area>Pusat gempa berada di laut 89 km timur laut Bangkalan</area>
+     <eventid>20261206130318</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:5.1, 06-Des-26 13:03:18 WIB, Lok:6.25 LS, 113.07 BT (Pusat gempa berada di laut 89 km timur laut Bangkalan), Kedlmn:595 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:5.1, lokasi:Pusat gempa berada di laut 89 km timur laut Bangkalan, waktu:06-Des-26 13:03:18 WIB, kedlmn:595 Km, gempa ini dirasakan(MMI):III Kab. Badung, II Kota Denpasar</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261206130318.mmi.jpg</shakemap>
+     <felt>III Kab. Badung, II Kota Denpasar</felt>
+     <timesent>06/12/2026 13:08:18WIB</timesent>
+  </info>
+  <info>
+     <event>Gempabumi</event>
+     <date>05-12-26</date>
+     <time>18:50:26 WIB</time>
+     <point><coordinates>120.67,-8.07</coordinates></point>
+     <latitude>8.07 LS</latitude>
+     <longitude>120.67 BT</longitude>
+     <magnitude>3.9</magnitude>
+     <depth>3 Km</depth>
+     <area>Pusat gempa berada di laut 65 km utara Ruteng-Manggarai</area>
+     <eventid>20261205185026</eventid>
+     <potential>Gempa ini dirasakan untuk diteruskan pada masyarakat</potential>
+     <subject>Warning Gempa dirasakan</subject>
+     <headline>Info Gempa dirasakan Mag:3.9, 05-Des-26 18:50:26 WIB, Lok:8.07 LS, 120.67 BT (Pusat gempa berada di laut 65 km utara Ruteng-Manggarai), Kedlmn:3 Km ::BMKG</headline>
+     <description>Telah terjadi gempabumi mag:3.9, lokasi:Pusat gempa berada di laut 65 km utara Ruteng-Manggarai, waktu:05-Des-26 18:50:26 WIB, kedlmn:3 Km, gempa ini dirasakan(MMI):II Kab. Manggarai</description>
+     <instruction>Hati-hati terhadap gempabumi susulan yang mungkin terjadi</instruction>
+     <shakemap>20261205185026.mmi.jpg</shakemap>
+     <felt>II Kab. Manggarai</felt>
+     <timesent>05/12/2026 18:55:26WIB</timesent>
+  </info>
+</alert>

@@ -1,0 +1,22 @@
+,
+                                                Badan Meteorologi Klimatologi dan Geofisika                                                 
+                                            Laporan Kejadian Gempabumi Bidang Seismologi Teknik                                             
+                                   ======================================================================                                   
+ Gempabumi 19 September 2025, jam  01:19:50 WIB, Mag:6.5, Lat:3.47°LS, Long:135.49°BT, Kedalaman:24 Km, di darat 29 km BaratLaut Nabire
+  
+--------------------------------------------------------------------------------------------------------------------------------------------
+|No | IdSta|                 Stasiun                            | Latitude| Longitude|  Jarak | MMI |PGA-EW(gal)|PGA-NS(gal)|PGA-UD(gal)|Site Class|
+--------------------------------------------------------------------------------------------------------------------------------------------
+|  1|UWNPI | Uwapa, Nabire, Papua                               |  -3.479 |  135.587 |  21.69 |  X+ |       nan |       nan |  735.2675 |          |
+|  2|WANPI | Wanggar, Nabire, Papua                             |  -3.421 |  135.376 |  22.90 |  VI |  261.8178 |  212.2445 |   96.9543 |          |
+|  3| IWPI | Station Type A, Rasiei,Teluk Wondama,Papua Barat   |  -2.758 |  134.516 | 129.87 |  IV |   26.8765 |   19.9205 |   16.1710 |          |
+|  4|YBYPI | Yapen Barat, Kepulauan Yapen, Papua                |  -1.831 |  136.063 | 188.31 |  IV |    9.7500 |   12.1177 |    4.9363 |          |
+|  5| TMPI | Stasiun Meteorologi Klas III Timika                |  -4.530 |  136.893 | 190.47 | III |    6.5758 |   11.7345 |    2.5892 |          |
+|  6| MIPI | Station Type A, Mimika Baru,Mimika,Papua           |  -4.530 |  136.893 | 190.48 | III |    7.3569 |   10.2077 |    2.6558 |          |
+|  7| SRPI | Station Serui, Papua, Indonesia (BMKG)             |  -1.877 |  136.240 | 191.00 | III |    8.4192 |    7.7293 |    4.6364 |          |
+|  8|BATPI | Babo, Teluk Bintuni, Papua Barat                   |  -2.543 |  133.446 | 244.29 | III |    1.9051 |    1.8199 |    0.9820 |          |
+|  9| BMPI | STA MET BIAK                                       |  -1.191 |  136.104 | 257.42 | III |    1.3544 |    1.9296 |    0.7017 |          |
+| 10| ARMI | Station Type A, Aru,Kepulauan Aru,Maluku           |  -5.775 |  134.219 | 287.33 | III |    7.1079 |    7.5695 |    3.0468 |          |
+| 11|ANAPI | Anggi, Pegunungan Arfak, Papua Barat               |  -1.323 |  133.912 | 291.05 |  II |    1.1015 |    1.2789 |    0.5998 |          |
+--------------------------------------------------------------------------------------------------------------------------------------------
+,

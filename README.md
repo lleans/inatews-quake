@@ -1,0 +1,129 @@
+# Indonesia quake API
+
+A small API in Rust that reads the public earthquake files of BMKG, Indonesia's meteorology and geophysics agency, and
+gives pages one clean list, the details of each quake, and new quakes pushed within seconds. It runs on Cloudflare
+Workers, with one Durable Object that asks BMKG on behalf of everyone. The website that uses it is
+[`lleans/inatews-web`](https://github.com/lleans/inatews-web).
+
+**Unofficial.** For tsunami warnings and safety advice, follow [BMKG](https://www.bmkg.go.id) and the local authorities.
+
+## Endpoints
+
+Address: `https://inatews-api.lleans.dev`. Try them all at [`/docs`](https://inatews-api.lleans.dev/docs).
+
+| `GET` | Answer |
+|---|---|
+| `/v1/quakes?hours=168&minMag=0` | Recent quakes, newest first. `hours` up to 2160 (90 days); small quakes go back 31 days at most |
+| `/v1/quakes/{id}` | Everything BMKG published about one quake: alerts, revisions, felt reports, readings, mechanism, pictures |
+| `/v1/quakes/{id}/arrivals` | Recorded P and S arrival times, from GFZ |
+| `/v1/tsunamis` | Tsunami events, with their messages, warned coasts and tide gauges |
+| `/v1/stations` | BMKG's seismic stations |
+| `/v1/station-history` | How strongly each station shook in past quakes |
+| `/v1/health` | Whether BMKG is answering |
+| `/v1/live` | WebSocket: new and revised quakes as they come |
+
+Times are UTC, distances and depths km. `null` means BMKG has not published the value; the API never guesses.
+[`static/openapi.yaml`](static/openapi.yaml) describes every field.
+
+```sh
+curl 'https://inatews-api.lleans.dev/v1/quakes?hours=24&minMag=5'
+```
+
+```js
+const live = new WebSocket('wss://inatews-api.lleans.dev/v1/live')
+live.onmessage = ({ data }) => console.log(JSON.parse(data)) // first "hello", then "quake" messages
+```
+
+Per address and minute: 300 requests to lists, 120 to details, 60 new live connections. Over that, the answer is `429`.
+
+## Run and test
+
+Everything runs in one Docker container (`quake-api`). Nothing is installed on the host except Docker.
+
+```sh
+./dev.sh        # build and run on http://127.0.0.1:8787; run it again after a change
+./test.sh       # format, clippy (native and wasm), unit tests
+./test.sh live  # the built Worker against a stand-in for BMKG: failures, restart, delay (about 10 minutes)
+docker exec quake-api tail -f /state/dev.log   # the log
+docker stop quake-api                          # stop
+```
+
+Data is kept in the volume `quake-api-state`, so it survives restarts.
+
+## How it works
+
+- **One Durable Object (`src/hub.rs`) does all the work.** It polls BMKG, keeps the list, builds details and holds the
+  WebSockets. The Worker in front (`src/lib.rs`) only checks the address, the id and the rate limit, so the Free plan's
+  10 ms CPU limit for Workers is never on the path of a heavy answer.
+- **Polling** (`src/schedule.rs`). While a page is connected: BMKG's newest quake and newest alert every 5 s, the 7-day
+  list every 15 s, the alert lists every 30 s. With nobody connected: every 20 s, 1 min and 2 min. All requests are
+  conditional, so an unchanged file is a 304 without a body.
+  Measured on 2026-12-23: nine changes of the newest-quake file reached a connected client 0.15 to 4.9 s after BMKG
+  uploaded them.
+- **Merging** (`src/catalog.rs`). A quake from the lists and an alert are the same quake when they are at most 5 minutes
+  and 150 km apart. A newer file wins, going by its upload time. Bad, empty or older files change nothing.
+- **Withdrawn quakes** are removed when two versions of the 7-day list lack them. That list has reviewed quakes only, so
+  a quake it has never had is kept for 6 hours. A list that lost half of its quakes is not believed.
+- **Small quakes** (`src/month.rs`). The live list holds every quake for 8 days and those from M4.5, or with an alert,
+  for 92. Small ones then move to one stored text per UTC day, kept for 31 days. Only a list request that goes back
+  further than 8 days and below M4.5 reads those texts (up to 24 rows), so the live list stays as small as before.
+  `allSince` says since when no size is missing. It starts again when the service was off for more than 7 days.
+- **Details** (`src/detail.rs`) are read from BMKG on demand and kept 15 s for a quake younger than an hour, 1 min within
+  a day, 10 min within a week, then 6 h. Arrival times come from GFZ, never below M3.8, and are stored.
+- **Station history** (`src/history.rs`) is how strongly each station shook in past quakes, from BMKG's reviewed station
+  lists (`<alert id>_rev/stationlist_MMI.txt`). Ids come from the alerts and from BMKG's catalogue of damaging quakes.
+  At most 4 lists are asked for per poll, next to the polling and not on behalf of a request. An id is asked for every
+  5 minutes in the first 6 hours, hourly for 2 days, daily for 30 days, then never again. Lists of one quake are joined
+  by the same rule as above and the newest upload is used. What was read stays, also after BMKG drops the quake. The
+  answer is prepared when something changes and stored. On 2026-12-23 the first fill took about 3 minutes: 158 ids, 49
+  lists, 42 quakes, 544 stations, 1,299 readings, 110 KB (35 KB compressed).
+- **Tsunamis** (`src/tsunami.rs`) come from the warning messages of files that are polled anyway: BMKG's list of the
+  last 30, and the newest alert, which has a message up to 30 s earlier. Messages at most 1 minute and 200 km apart are
+  one event. The newest message decides its state: only a closing message (PD-4) ends it, and 24 hours of silence make
+  it "unknown". Messages stay when they leave BMKG's list. The answer is made when a message or a quake id changes and
+  stored; visitors get that text, or a 304. It is `no-cache` with an ETag, so no cache can hide a new message. Pages are
+  told through the quake's `tsunami` field, also when only zones or gauges changed. On 2026-12-23: 5 events, 30
+  messages, 358 zones, 157 gauge readings, 76 KB (6 KB compressed).
+- **Parsers** (`src/feeds.rs`, `files.rs`, `gfz.rs`, `narrative.rs`) do no I/O and are tested with real files from
+  `tests/samples`.
+
+## Does it fit the Free plan?
+
+Limits as published on 2026-12-23. The day below has at least one page connected for all 24 hours.
+
+| Limit per day | Allowed | Used by polling |
+|---|---|---|
+| Durable Object duration | 13,000 GB-s | 17,280 polls x 0.25 s x 0.128 GB = 553 GB-s, station lists about 11 |
+| Durable Object requests | 100,000 | 17,280 alarms |
+| Rows written | 100,000 | 17,280 alarms + 1,440 poller states + about 1,500 for the list + about 1,000 for the station history = about 21,200. A day with a tsunami adds about 60 |
+| Rows read | 5,000,000 | under 50,000 (the state is read again when the object wakes) |
+| Worker requests | 100,000 | none |
+
+- **Station lists**: about 3 alerts a day, each asked for about 72 + 42 + 28 times in 30 days, is about 430 small
+  requests a day. Each round writes 2 rows, and 2 more when the answer changes. The first fill is 40 rounds.
+- **Requests to BMKG per poll**: at most 9 files and 4 station lists, of the 50 allowed.
+- **Tsunamis** add no request. A changed list takes about 1 ms to read, join and write out (native build; WebAssembly is
+  slower), an unchanged one nothing. A message writes 4 rows, and usually arrives twice, in two files.
+- A poll waits 0.15 to 0.19 s for BMKG (measured from Indonesia); 0.25 s leaves room. Between polls the object is idle
+  with hibernatable sockets, which Cloudflare does not bill. If it were billed all day, it would be 86,400 s x 0.128 GB
+  = 11,059 GB-s, which still fits.
+- **Viewers.** Polling leaves 82,720 Durable Object requests. A visit costs about 5 (list, socket, one quake, its
+  arrivals, station history; one more for the tsunami page), so the limit is about 16,500 visits a day. Outgoing
+  messages are free. Incoming ones count 1 for 20: a page that sends a ping every 30 s all day costs 144.
+- **The limits are for the whole account.** The lightning relay in darma-proxy keeps an outgoing socket open and cannot
+  hibernate, so it can use up to 11,059 GB-s a day on its own. With this Worker's 564 that is about 11,600 of 13,000.
+  Both fit, but a third such Worker would not. Over a limit, Cloudflare refuses requests until 00:00 UTC.
+
+## Deploy
+
+Cloudflare builds and deploys every push to `main` (Workers Builds, connected to the GitHub repository). Its settings
+are in the dashboard, under the Worker's Settings > Build:
+
+- Worker name `quake-api`, as in `wrangler.toml`; no root directory and no build command.
+- Deploy command `./cloudflare.sh`, as its build machine has no Rust.
+- Preview builds off: a preview would be a second poller at BMKG.
+
+No other Worker in the account may use the rate limit ids 72001 to 72003 in `wrangler.toml`. After a deployment, open
+`https://inatews-api.lleans.dev/v1/health`. `ok` turns true within seconds of the first request.
+
+The first request starts the poller, and it keeps itself running from then on.
