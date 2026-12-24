@@ -16,6 +16,7 @@ Address: `https://api-quake.lleans.dev`. Try them all at [`/docs`](https://api-q
 | `/v1/quakes?hours=168&minMag=0` | Recent quakes, newest first. `hours` up to 2160 (90 days); small quakes go back 31 days at most |
 | `/v1/quakes/{id}` | Everything BMKG published about one quake: alerts, revisions, felt reports, readings, mechanism, pictures |
 | `/v1/quakes/{id}/arrivals` | Recorded P and S arrival times, from GFZ |
+| `/v1/quakes/{id}/picture.png` | A map of the quake with its figures, 1200 x 630, for messages and link previews |
 | `/v1/tsunamis` | Tsunami events, with their messages, warned coasts and tide gauges |
 | `/v1/stations` | BMKG's seismic stations |
 | `/v1/station-history` | How strongly each station shook in past quakes |
@@ -43,6 +44,7 @@ Everything runs in one Docker container (`quake-api`). Nothing is installed on t
 ```sh
 ./dev.sh        # build and run on http://127.0.0.1:8787; run it again after a change
 ./test.sh       # format, clippy (native and wasm), unit tests
+./test.sh watchdog  # the owner's alerts, against stand-ins for webhooks and the picture host (about 3 minutes)
 ./test.sh live  # the built Worker against a stand-in for BMKG: failures, restart, delay (about 10 minutes)
 docker exec quake-api tail -f /state/dev.log   # the log
 docker stop quake-api                          # stop
@@ -56,7 +58,8 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
   WebSockets. The Worker in front (`src/lib.rs`) only checks the address, the id and the rate limit, so the Free plan's
   10 ms CPU limit for Workers is never on the path of a heavy answer.
 - **Polling** (`src/schedule.rs`). While a page is connected: BMKG's newest quake and newest alert every 5 s, the 7-day
-  list every 15 s, the alert lists every 30 s. With nobody connected: every 20 s, 1 min and 2 min. All requests are
+  list every 15 s, the alert lists every 30 s. With nobody connected: every 20 s, 1 min and 2 min; every 10 s, 30 s and 1 min when the
+  owner has an alert on. All requests are
   conditional, so an unchanged file is a 304 without a body.
   Measured on 2026-12-23: nine changes of the newest-quake file reached a connected client 0.15 to 4.9 s after BMKG
   uploaded them.
@@ -87,6 +90,38 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
 - **Parsers** (`src/feeds.rs`, `files.rs`, `gfz.rs`, `narrative.rs`) do no I/O and are tested with real files from
   `tests/samples`.
 
+- **Pictures** (`src/picture.rs`) are drawn by the Durable Object in about 50 ms (measured on a laptop), from the
+  public-domain coastline and towns in `src/picture` (made by `tools/picture-data.py`) and the Inter font. They are kept
+  at [qu.ax](https://qu.ax), a free file host, and `/picture.png` leads there. While that host is down or refuses, the
+  API sends the picture itself. Readers can cause at most 60 uploads an hour.
+
+## Watchdog: alerts to webhooks
+
+The owner's private part: areas that are watched all the time, also when no page is open. The website shows it at
+`/watchdog`. It exists only when the Worker has a secret `WATCHDOG_KEY` of 20 characters or more:
+
+```sh
+openssl rand -hex 24   # then Cloudflare dashboard > this Worker > Settings > Variables and Secrets > Add > Secret
+```
+
+| With `Authorization: Bearer <key>` | |
+|---|---|
+| `GET /v1/watchdog` | The alerts, the starting messages, and sample values |
+| `PUT`, `DELETE /v1/watchdog/{id}` | Make, change or remove one: at most 20, each with up to 3 webhooks |
+| `POST /v1/watchdog/{id}/test` | Send a recent quake to its webhooks now |
+| `POST /v1/watchdog/preview` | What a message template gives |
+
+- **When** (`src/watch.rs`). BMKG is asked every 10 s while an alert is on, every 5 s while a page is open. A quake is
+  told once per alert, when it is at most 30 minutes old, and once more when BMKG sends a tsunami message for it. What
+  is to be sent is stored first, so a restart loses nothing; in rare cases that means a message comes twice.
+- **Retries.** No answer, 429 and 5xx are tried again after 10 s, 30 s, 2 min and 10 min. Other refusals are final.
+- **Messages** (`src/template.rs`) are JSON with `{{ values }}`, `{% if %}` and `{% for %}`. This is a small language of
+  its own that can only read the quake's values: it has no functions, assignments, files or requests, and its length,
+  depth, steps and output are limited. If a message fails when it counts, a standard one is sent instead.
+- **Addresses** of webhooks are secrets. They are stored, never given out again, never logged, https only, and redirects
+  are not followed.
+- **Not an early warning.** BMKG's first figures come about 2 minutes after a quake, small ones later.
+
 ## Does it fit the Free plan?
 
 Limits as published on 2026-12-23. The day below has at least one page connected for all 24 hours.
@@ -99,6 +134,8 @@ Limits as published on 2026-12-23. The day below has at least one page connected
 | Rows read | 5,000,000 | under 50,000 (the state is read again when the object wakes) |
 | Worker requests | 100,000 | none |
 
+- **With alerts on and no page open**: 8,640 alarms and as many poller states, about 17,300 rows a day, and half the
+  duration above. A message costs about 2 rows and one request; its picture two requests more.
 - **Station lists**: about 3 alerts a day, each asked for about 72 + 42 + 28 times in 30 days, is about 430 small
   requests a day. Each round writes 2 rows, and 2 more when the answer changes. The first fill is 40 rounds.
 - **Requests to BMKG per poll**: at most 9 files and 4 station lists, of the 50 allowed.
@@ -123,7 +160,7 @@ are in the dashboard, under the Worker's Settings > Build:
 - Deploy command `./cloudflare.sh`, as its build machine has no Rust.
 - Preview builds off: a preview would be a second poller at BMKG.
 
-No other Worker in the account may use the rate limit ids 72001 to 72003 in `wrangler.toml`. After a deployment, open
+No other Worker in the account may use the rate limit ids 72001 to 72004 in `wrangler.toml`. After a deployment, open
 `https://api-quake.lleans.dev/v1/health`. `ok` turns true within seconds of the first request.
 
 The first request starts the poller, and it keeps itself running from then on.

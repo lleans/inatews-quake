@@ -1,0 +1,15 @@
+{
+  "event": "{{ event }}",
+  "alert": "{{ alert }}",
+  "text": "M{{ mag }} {{ place }}, {{ distance }}, {{ time }}, {{ depth_text }}",
+  "id": "{{ id }}",
+  "mag": {{ mag | json }},
+  "depth": {{ depth | json }},
+  "lat": {{ lat }},
+  "lon": {{ lon }},
+  "time": "{{ time_utc }}",
+  "felt": {{ felt | json }},
+  "tsunami": {{ tsunami | json }},
+  "url": "{{ url }}",
+  "picture": "{{ picture }}"
+}

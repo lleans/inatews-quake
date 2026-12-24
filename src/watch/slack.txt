@@ -1,0 +1,9 @@
+{
+  "text": "{% if event == "test" %}Test: {% elif event == "tsunami" %}Tsunami message from BMKG: {% endif %}*M{{ mag }}* {{ place }}",
+  "attachments": [{
+    "title": "{{ distance }}",
+    "title_link": "{{ url }}",
+    "text": "{{ time }}\n{{ depth_text }}",
+    "image_url": "{{ picture }}"
+  }]
+}

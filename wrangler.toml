@@ -35,6 +35,16 @@ name = "LIMIT_LIVE"
 namespace_id = "72003"
 simple = { limit = 60, period = 60 }
 
+[[ratelimits]]
+name = "LIMIT_WATCHDOG"
+namespace_id = "72004"
+simple = { limit = 120, period = 60 }
+
+# For the links in messages.
+[vars]
+SITE_URL = "https://quake.lleans.dev"
+API_URL = "https://api-quake.lleans.dev"
+
 # /docs and /openapi.yaml: served by Cloudflare itself, so they cost no Worker request.
 [assets]
 directory = "./static"

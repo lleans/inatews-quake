@@ -4,8 +4,10 @@
 set -euo pipefail
 source "$(dirname "$0")/container.sh"
 
-docker exec $box sh -c 'pkill -f "[w]rangler dev"; pkill -f "[/]state"; true'
+docker exec $box sh -c 'pkill -f "[w]rangler dev"; pkill -f "[/]state"; pkill -9 -f "[e]ntry=0.0.0.0:8787"; true'
 copy_to api
+# opens /watchdog on this computer only
+docker exec -w /work/api $box sh -c 'echo WATCHDOG_KEY=only-for-this-computer > .dev.vars'
 docker exec -d -w /work/api $box sh -c \
   'exec npx wrangler dev --ip 0.0.0.0 --port 8787 --persist-to /state --show-interactive-dev-session=false > /state/dev.log 2>&1'
 echo "building; the log is: docker exec $box tail -f /state/dev.log"

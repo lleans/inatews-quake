@@ -1,0 +1,72 @@
+use super::*;
+use crate::model::PlaceLang;
+use crate::time::parse_utc;
+
+fn quake(lat: f64, lon: f64, place: &str) -> Quake {
+    let time = parse_utc("2026-12-22T09:30:16.535Z").unwrap();
+    Quake {
+        id: "bmg2026yzik".into(),
+        bmg_id: None,
+        wib_ids: Vec::new(),
+        time,
+        lat,
+        lon,
+        depth: Some(48.0),
+        mag: Some(5.1),
+        place: place.into(),
+        place_lang: PlaceLang::En,
+        reviewed: None,
+        phases: None,
+        felt: None,
+        tsunami: None,
+        first_seen: time,
+        updated_at: time,
+    }
+}
+
+fn stations() -> Vec<Station> {
+    crate::feeds::stations(include_bytes!("../../tests/samples/sensor_seismic.json")).unwrap()
+}
+
+/// `PICTURES=/some/folder cargo test picture` also writes them out, to look at.
+#[test]
+fn pictures_of_all_kinds_of_quakes() {
+    let mut odd = quake(-2.0, 140.0, "42 km Tenggara Jayapura");
+    (odd.place_lang, odd.mag, odd.depth) = (PlaceLang::Id, None, None);
+    for (name, quake) in [
+        ("sunda", quake(-6.261, 104.235, "Sunda Strait, Indonesia")),
+        ("banda", quake(-7.309, 129.14, "Banda Sea")),
+        (
+            "papua",
+            quake(-0.6, 133.2, "Near North Coast of West Papua, Indonesia"),
+        ),
+        ("south-of-java", quake(-11.9, 110.0, "South of Java, Indonesia")),
+        ("kuril", quake(43.893, 147.637, "Kuril Islands")),
+        (
+            "fiji",
+            quake(
+                -17.0,
+                -179.6,
+                "Fiji Islands Region with a name that is far too long to fit on it",
+            ),
+        ),
+        ("pole", quake(-89.9, 10.0, "")),
+        ("odd", odd),
+    ] {
+        let png = draw(&quake, &stations()).unwrap();
+        assert_eq!(png.get(1..4), Some(&b"PNG"[..]));
+        assert!(png.len() < 300_000, "{name}: {} bytes", png.len());
+        if let Ok(folder) = std::env::var("PICTURES") {
+            std::fs::write(format!("{folder}/{name}.png"), &png).unwrap();
+        }
+    }
+}
+
+#[test]
+fn stations_stay_clear_of_the_words_and_of_each_other() {
+    let map = Map::around(-6.261, 104.235);
+    let all = stations_around(&map, (-6.261, 104.235), &stations());
+    assert_eq!(all.len(), STATIONS);
+    assert!(all.iter().all(|p| p.0 > 400.0 || p.1 > 230.0));
+    assert!(stations_around(&Map::around(43.9, 147.6), (43.9, 147.6), &stations()).is_empty());
+}

@@ -1,0 +1,11 @@
+{
+  "content": "{% if event == "test" %}Test: {% elif event == "tsunami" %}Tsunami message from BMKG: {% endif %}**M{{ mag }}** {{ place }}",
+  "embeds": [{
+    "title": "{{ distance }}",
+    "url": "{{ url }}",
+    "description": "{{ time }}\n{{ depth_text }}{% for f in felt %}\nFelt {{ f.level }} {{ f.place }}{% endfor %}",
+    "color": {% if tsunami %}14427686{% else %}16107115{% endif %},
+    "image": { "url": "{{ picture }}" }
+  }],
+  "allowed_mentions": { "parse": [] }
+}

@@ -18,15 +18,19 @@ mod model;
 mod month;
 mod narrative;
 mod parse;
+mod picture;
 mod positions;
 mod respond;
 mod route;
 mod schedule;
+mod template;
 #[cfg(test)]
 mod testing;
 mod time;
+mod towns;
 mod tsunami;
 mod upstream;
+mod watch;
 
 use crate::error::ApiError;
 use crate::route::Route;
@@ -40,20 +44,30 @@ fn now() -> time::Ms {
 
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
-    match req.method() {
-        Method::Get => {}
-        Method::Options => return respond::preflight(),
-        _ => return respond::error(ApiError::MethodNotAllowed),
-    }
     let url = req.url()?;
+    if req.method() == Method::Options {
+        return respond::preflight(url.path().starts_with("/v1/watchdog"));
+    }
     let route = match route::parse(url.path(), url.query()) {
         Ok(route) => route,
         Err(error) => return respond::error(error),
     };
+    if !route.answers(&req.method()) {
+        return respond::error(ApiError::MethodNotAllowed);
+    }
     let headers = req.headers();
     let client = limit::client_key(headers.get("CF-Connecting-IP")?.as_deref());
     if !limit::allows(&env, &route, client).await {
         return respond::error(ApiError::RateLimited);
+    }
+    if route.needs_key() {
+        // without a key in the Worker's settings there is no such feature
+        let Ok(key) = env.secret("WATCHDOG_KEY") else {
+            return respond::error(ApiError::NoRoute);
+        };
+        if !limit::is_owner(headers.get("Authorization")?.as_deref(), &key.to_string()) {
+            return respond::error(ApiError::Unauthorized);
+        }
     }
     if route == Route::Live
         && !headers

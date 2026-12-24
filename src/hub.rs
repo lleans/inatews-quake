@@ -27,11 +27,14 @@ use crate::model::{
 };
 use crate::positions::corrected;
 use crate::route::{self, Route};
-use crate::schedule::{ACTIVE_EVERY, Feed, IDLE_EVERY, Poller};
+use crate::schedule::{ACTIVE_EVERY, Feed, Pace, Poller};
 use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND, parse_wib_id};
 use crate::tsunami::{Message, Prepared, Tsunamis, Warning};
 use crate::upstream::{self, Polled};
+use crate::watch::Watchdog;
 use crate::{detail, files, gfz, month, respond};
+
+mod watchdog;
 
 /// Stored as strings of at most this many characters: one storage value has a size limit.
 const CHUNK: usize = 500_000;
@@ -97,6 +100,12 @@ struct Hub {
     jobs: RefCell<HashMap<String, Job>>,
     /// The state clients were last told.
     told: Cell<Option<SourceState>>,
+    watchdog: RefCell<Option<Watchdog>>,
+    /// The hour, and how many pictures readers caused to be uploaded in it.
+    uploads: Cell<(Ms, u32)>,
+    /// Addresses of the website and of this API, for messages.
+    site: String,
+    api: String,
 }
 
 #[durable_object]
@@ -105,7 +114,8 @@ pub struct QuakeHub {
 }
 
 impl DurableObject for QuakeHub {
-    fn new(state: State, _env: Env) -> Self {
+    fn new(state: State, env: Env) -> Self {
+        let address = |name: &str| env.var(name).map(|v| v.to_string()).unwrap_or_default();
         // answered by the runtime without waking this object
         if let Ok(pair) = WebSocketRequestResponsePair::new("ping", "pong") {
             state.set_websocket_auto_response(&pair);
@@ -125,11 +135,15 @@ impl DurableObject for QuakeHub {
                 details: RefCell::default(),
                 jobs: RefCell::default(),
                 told: Cell::new(None),
+                watchdog: RefCell::default(),
+                uploads: Cell::default(),
+                site: address("SITE_URL"),
+                api: address("API_URL"),
             }),
         }
     }
 
-    async fn fetch(&self, req: Request) -> Result<Response> {
+    async fn fetch(&self, mut req: Request) -> Result<Response> {
         let url = req.url()?;
         let route = match route::parse(url.path(), url.query()) {
             Ok(route) => route,
@@ -138,6 +152,10 @@ impl DurableObject for QuakeHub {
         self.hub.keep_polling().await?;
         let answer = match route {
             Route::Live => return self.hub.connect(&req).await,
+            Route::Picture(id) => return self.hub.picture(&id).await,
+            Route::Watchdog | Route::WatchPreview | Route::Watch(_) | Route::WatchTest(_) => {
+                return self.hub.owner(route, &mut req).await;
+            }
             Route::Quakes { hours, min_mag } => self.hub.list(hours, min_mag).await,
             Route::Quake(id) => self.hub.detail(&id).await,
             Route::Arrivals(id) => self.hub.arrivals(&id).await,
@@ -162,12 +180,12 @@ impl DurableObject for QuakeHub {
 
     async fn alarm(&self) -> Result<Response> {
         // the next poll is booked before this one runs, so no failure here can stop the polling
-        let next = if self.hub.is_active() {
-            ACTIVE_EVERY
-        } else {
-            IDLE_EVERY
-        };
+        if let Err(why) = self.hub.load_watchdog().await {
+            worker::console_error!("watchdog: {why}");
+        }
+        let next = self.hub.pace().every();
         self.hub.state.storage().set_alarm(next).await?;
+        self.hub.send_due();
         let _ = self.hub.poll_once().await;
         if self.hub.with_poller(|p| p.lists_at) <= crate::now() {
             // not awaited: a slow station list must not hold up the next poll
@@ -199,6 +217,16 @@ impl DurableObject for QuakeHub {
 impl Hub {
     fn is_active(&self) -> bool {
         !self.state.get_websockets().is_empty()
+    }
+
+    fn pace(&self) -> Pace {
+        if self.is_active() {
+            Pace::Active
+        } else if self.with_watchdog(|w| w.watches()) {
+            Pace::Watch
+        } else {
+            Pace::Idle
+        }
     }
 
     async fn keep_polling(&self) -> Result<()> {
@@ -249,11 +277,11 @@ impl Hub {
         .await
     }
 
-    async fn poll(&self) -> Result<()> {
+    async fn poll(self: &Rc<Self>) -> Result<()> {
         self.load_poller().await?;
         let started = crate::now();
-        let active = self.is_active();
-        let due = self.with_poller(|p| p.take_due(started, active));
+        let pace = self.pace();
+        let due = self.with_poller(|p| p.take_due(started, pace));
         let mut answers: FuturesUnordered<_> = due
             .into_iter()
             .map(|(feed, etag)| async move {
@@ -294,7 +322,7 @@ impl Hub {
             self.broadcast(&LiveMessage::Status { source });
         }
         // while pages are connected this object stays in memory, so saving once a minute is enough
-        if changed || !active || now - self.poller_saved.get() >= MINUTE {
+        if changed || pace != Pace::Active || now - self.poller_saved.get() >= MINUTE {
             let text = self.with_poller(|p| serde_json::to_string(p))?;
             self.state.storage().put(KEY_POLLER, text).await?;
             self.poller_saved.set(now);
@@ -303,7 +331,12 @@ impl Hub {
     }
 
     /// Uses one new version of a feed: tell the clients first, then store.
-    async fn receive(&self, feed: Feed, body: &[u8], version: i64) -> Result<std::result::Result<(), Bad>> {
+    async fn receive(
+        self: &Rc<Self>,
+        feed: Feed,
+        body: &[u8],
+        version: i64,
+    ) -> Result<std::result::Result<(), Bad>> {
         if version < self.with_poller(|p| p.version(feed)) {
             return Ok(Ok(())); // an outdated copy; what we have is newer
         }
@@ -410,6 +443,10 @@ impl Hub {
                 quake: &c.quake,
                 changed: &c.changed,
             });
+        }
+        if let Err(why) = self.watch_over(now).await {
+            // the list goes on without it
+            worker::console_error!("watchdog: {why}");
         }
         if !revised.is_empty() {
             self.save_tsunamis().await?;

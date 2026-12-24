@@ -1,18 +1,47 @@
 //! The whole public surface: which requests exist and which values they accept.
 
+use worker::Method;
+
 use crate::error::ApiError;
 use crate::parse::{is_bmg_id, is_wib_id};
+use crate::watch::is_id;
 
 #[derive(Debug, PartialEq)]
 pub enum Route {
-    Quakes { hours: u32, min_mag: f64 },
+    Quakes {
+        hours: u32,
+        min_mag: f64,
+    },
     Quake(String),
     Arrivals(String),
+    Picture(String),
     Live,
     Stations,
     StationHistory,
     Tsunamis,
     Health,
+    /// The owner's area alerts. Each of these needs the key.
+    Watchdog,
+    WatchPreview,
+    Watch(String),
+    WatchTest(String),
+}
+
+impl Route {
+    pub fn needs_key(&self) -> bool {
+        matches!(
+            self,
+            Self::Watchdog | Self::WatchPreview | Self::Watch(_) | Self::WatchTest(_)
+        )
+    }
+
+    pub fn answers(&self, method: &Method) -> bool {
+        match self {
+            Self::WatchPreview | Self::WatchTest(_) => *method == Method::Post,
+            Self::Watch(_) => matches!(method, Method::Put | Method::Delete),
+            _ => *method == Method::Get,
+        }
+    }
 }
 
 const DEFAULT_HOURS: u32 = 168;
@@ -26,11 +55,16 @@ pub fn parse(path: &str, query: Option<&str>) -> Result<Route, ApiError> {
         (Some("quakes"), None, ..) => quakes(query.unwrap_or_default())?,
         (Some("quakes"), Some(id), None, _) => Route::Quake(quake_id(id)?),
         (Some("quakes"), Some(id), Some("arrivals"), None) => Route::Arrivals(quake_id(id)?),
+        (Some("quakes"), Some(id), Some("picture.png"), None) => Route::Picture(quake_id(id)?),
         (Some("live"), None, ..) => Route::Live,
         (Some("stations"), None, ..) => Route::Stations,
         (Some("station-history"), None, ..) => Route::StationHistory,
         (Some("tsunamis"), None, ..) => Route::Tsunamis,
         (Some("health"), None, ..) => Route::Health,
+        (Some("watchdog"), None, ..) => Route::Watchdog,
+        (Some("watchdog"), Some("preview"), None, _) => Route::WatchPreview,
+        (Some("watchdog"), Some(id), None, _) if is_id(id) => Route::Watch(id.to_string()),
+        (Some("watchdog"), Some(id), Some("test"), None) if is_id(id) => Route::WatchTest(id.to_string()),
         _ => return Err(ApiError::NoRoute),
     };
     Ok(route)
@@ -173,5 +207,37 @@ mod tests {
                 "{query}"
             );
         }
+    }
+
+    #[test]
+    fn the_owners_addresses() {
+        let route = |path: &str| parse(path, None);
+        assert_eq!(route("/v1/watchdog"), Ok(Route::Watchdog));
+        assert_eq!(route("/v1/watchdog/preview"), Ok(Route::WatchPreview));
+        assert_eq!(
+            route("/v1/watchdog/abcd1234"),
+            Ok(Route::Watch("abcd1234".into()))
+        );
+        assert_eq!(
+            route("/v1/watchdog/abcd1234/test"),
+            Ok(Route::WatchTest("abcd1234".into()))
+        );
+        for bad in [
+            "/v1/watchdog/",
+            "/v1/watchdog/a",
+            "/v1/watchdog/abcd1234/",
+            "/v1/watchdog/abcd1234/test/x",
+            "/v1/watchdog/abcd%201234",
+        ] {
+            assert_eq!(route(bad), Err(ApiError::NoRoute), "{bad}");
+        }
+        assert!(
+            Route::Watch("abcd1234".into()).answers(&Method::Put) && !Route::Watchdog.answers(&Method::Post)
+        );
+        assert!(
+            Route::Health.answers(&Method::Get)
+                && !Route::Health.answers(&Method::Put)
+                && !Route::Health.needs_key()
+        );
     }
 }

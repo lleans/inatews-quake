@@ -94,6 +94,26 @@ paths:
         "404": { $ref: "#/components/responses/UnknownQuake" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/NoData" }
+  /v1/quakes/{id}/picture.png:
+    get:
+      tags: [Quakes]
+      operationId: getPicture
+      summary: A map of the quake with its figures, for messages and link previews
+      description: |
+        1200 x 630: the magnitude, place, nearest town, time and depth, on a map with the nearest seismic stations.
+        Usually this leads to a copy at a file host. A revised quake gets a new picture.
+      parameters: [{ $ref: "#/components/parameters/QuakeId" }]
+      responses:
+        "200":
+          description: The picture itself, when the file host has no copy.
+          content: { image/png: { schema: { type: string, format: binary } } }
+        "302":
+          description: Where the copy is.
+          headers: { Location: { schema: { type: string, format: uri } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/UnknownQuake" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/NoData" }
   /v1/tsunamis:
     get:
       tags: [Tsunamis]

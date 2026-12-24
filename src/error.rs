@@ -10,6 +10,9 @@ pub enum ApiError {
     MethodNotAllowed,
     UpgradeRequired,
     UnknownQuake,
+    /// The owner's key is missing or wrong.
+    Unauthorized,
+    BadBody,
     RateLimited,
     /// The live feed has no room for another client.
     LiveFull,
@@ -28,9 +31,15 @@ impl ApiError {
                 "A quake id looks like bmg2026yrvr or 20261208080640.",
             ),
             Self::BadQuery(why) => (400, "bad_query", why),
-            Self::MethodNotAllowed => (405, "method_not_allowed", "This API only answers GET."),
+            Self::MethodNotAllowed => (
+                405,
+                "method_not_allowed",
+                "This address does not answer this kind of request.",
+            ),
             Self::UpgradeRequired => (426, "upgrade_required", "Open this address as a WebSocket."),
             Self::UnknownQuake => (404, "unknown_quake", "BMKG's lists have no quake with this id."),
+            Self::Unauthorized => (401, "unauthorized", "The key is not right."),
+            Self::BadBody => (400, "bad_body", "This is not a usable request."),
             Self::RateLimited => (
                 429,
                 "rate_limited",

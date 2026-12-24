@@ -1,0 +1,166 @@
+// The owner's alerts in the built Worker, against fake-bmkg.mjs. Started by `test.sh watchdog`.
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+const API = 'http://127.0.0.1:8791';
+const FAKE = 'http://127.0.0.1:9901';
+const KEY = 'only-for-this-test-0123456789';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+const check = (name, ok, note = '') => { console.log(ok ? '  ok  ' : ' FAIL ', name, note); if (!ok) failed += 1; };
+const ask = async (method, path, body, key = KEY) => {
+  const t = Date.now();
+  const res = await fetch(API + path, {
+    method, redirect: 'manual', headers: key ? { Authorization: `Bearer ${key}` } : {}, body: body && JSON.stringify(body),
+  });
+  const bytes = Buffer.from(await res.arrayBuffer());
+  let json = null;
+  try { json = JSON.parse(bytes); } catch { /* a picture */ }
+  return { status: res.status, headers: res.headers, bytes, json, text: bytes.toString(), ms: Date.now() - t };
+};
+const put = (name, value) => fetch(`${FAKE}/${name}`, { method: 'PUT', body: JSON.stringify(value) });
+const posts = async (name) => (await (await fetch(`${FAKE}/posts`)).json()).filter((p) => p.name === name);
+const until = async (test, seconds) => {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(200)) if (await test()) return true;
+  return false;
+};
+
+let worker;
+let log = '';
+async function start() {
+  worker = spawn('npx', ['wrangler', 'dev', '--ip', '127.0.0.1', '--port', '8791', '--persist-to', '/tmp/watchdog-state',
+    '--var', `WATCHDOG_KEY:${KEY}`, '--show-interactive-dev-session=false'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  for (const stream of [worker.stdout, worker.stderr]) stream.on('data', (d) => { log += d; });
+  for (let i = 0; i < 500; i += 1) {
+    await sleep(1000);
+    if (await fetch(`${API}/v1/health`).then((r) => r.ok, () => false)) return;
+  }
+  throw new Error(`the Worker did not start:\n${log.slice(-3000)}`);
+}
+async function stop() {
+  process.kill(-worker.pid, 'SIGKILL');
+  await sleep(1500);
+}
+
+const utc = (ms) => new Date(ms).toISOString().slice(0, 23).replace('T', ' ');
+const quake = (id, mag, lon = '129.1', minutesAgo = 2) => put('lastQL.json', { type: 'FeatureCollection', features: [{
+  type: 'Feature',
+  properties: { id, time: utc(Date.now() - minutesAgo * 60e3), mag: String(mag), place: 'Banda Sea', fase: '12', status: 'A', depth: '10.000000' },
+  geometry: { type: 'Point', coordinates: [lon, '-7.3', 1] },
+}] });
+
+while (!await fetch(`${FAKE}/posts`).then(() => true, () => false)) await sleep(200);
+const week = JSON.parse(readFileSync(new URL('../samples/gempaQL.json', import.meta.url)));
+const parse = (f) => Date.parse(`${f.properties.time.replace(' ', 'T')}Z`);
+const shift = Date.now() - 3 * 3600e3 - Math.max(...week.features.map(parse));
+for (const f of week.features) f.properties.time = utc(parse(f) + shift);
+await put('gempaQL.json', week);
+await quake('bmg2027wold', 5.5, '129.1', 5); // before the alert exists
+
+try {
+  await start();
+  console.log('the key');
+  const doors = await Promise.all([ask('GET', '/v1/watchdog', null, ''), ask('GET', '/v1/watchdog', null, `${KEY}0`),
+    ask('PUT', '/v1/watchdog/alert001', {}, 'x'), ask('POST', '/v1/watchdog/preview', {}, ''), ask('DELETE', '/v1/watchdog/alert001', null, '')]);
+  check('nothing opens without it', doors.every((d) => d.status === 401), doors.map((d) => d.status).join(' '));
+  check('the public part stays read-only', (await ask('PUT', '/v1/quakes')).status === 405 && (await ask('POST', '/v1/watchdog')).status === 405);
+  const flight = await ask('OPTIONS', '/v1/watchdog/alert001', null, '');
+  const plain = await ask('OPTIONS', '/v1/quakes', null, '');
+  check('browsers may send it, there only', flight.headers.get('access-control-allow-methods').includes('PUT')
+    && flight.headers.get('access-control-allow-headers').includes('Authorization') && !plain.headers.get('access-control-allow-methods').includes('PUT'));
+  const empty = await ask('GET', '/v1/watchdog');
+  check('no alerts yet, but presets and a sample', empty.json.alerts.length === 0 && empty.json.presets.length === 4 && typeof empty.json.sample.mag === 'number');
+
+  console.log('the editor');
+  const preview = async (template, event = 'quake') => (await ask('POST', '/v1/watchdog/preview', { template, event })).json;
+  const shown = await Promise.all(empty.json.presets.flatMap((p) => ['quake', 'tsunami', 'test'].map((e) => preview(p.text, e))));
+  check('every preset gives valid JSON', shown.every((s) => s.ok && JSON.parse(s.message)));
+  const wrong = await preview('{\n  "a": "{{ nothing }}"\n}');
+  check('a mistake is told with its line', wrong.ok === false && wrong.line === 2, `${wrong.line}: ${wrong.message}`);
+  const code = await Promise.all(['{{ constructor }}', '{{ mag.constructor("x")() }}', '{% include "/etc/passwd" %}', '{{ env.WATCHDOG_KEY }}', '{% set a = 1 %}', '{{ fetch("https://x.y") }}'].map((t) => preview(t)));
+  check('it is no programming language', code.every((c) => c.ok === false), code.map((c) => c.message).join(' | '));
+  const deep = `${'{% for a in felt %}'.repeat(8)}x${'{% endfor %}'.repeat(8)}`;
+  const t0 = Date.now();
+  await preview(deep);
+  check('loops in loops end quickly', Date.now() - t0 < 500, `${Date.now() - t0} ms`);
+
+  console.log('an alert');
+  const mine = '{ "text": {{ place | json }}, "mag": {{ mag }}, "event": "{{ event }}", "picture": "{{ picture }}", "url": "{{ url }}", "felt": [{% for f in felt %}"{{ f.place }}"{% if not loop.last %},{% endif %}{% endfor %}] }';
+  const hook = (id, name, template = mine) => ({ id: `hook000${id}`, address: `https://hook.test/hook/${name}`, template });
+  const alert = (hooks, more = {}) => ({ name: 'Banda', area: { kind: 'box', west: 125, south: -10, east: 132, north: -4 }, minMag: 4, on: true, hooks, ...more });
+  const save = (body, id = 'alert001') => ask('PUT', `/v1/watchdog/${id}`, body);
+  const refused = await Promise.all([alert([1, 2, 3, 4].map((n) => hook(n, 'a'))), alert([]), alert([{ ...hook(1, 'a'), address: 'http://hook.test/a' }]),
+    alert([hook(1, 'a', '{% for %}')]), alert([hook(1, 'a', 'not json')])].map((b) => save(b)));
+  check('more than 3 webhooks, none, http and mistakes are refused', refused.every((r) => r.status === 422), refused.map((r) => `${r.status} ${r.json.error.message}`).join(' | '));
+  const saved = await save(alert([hook(1, 'fine'), hook(2, 'shaky'), hook(3, 'gone')]));
+  check('it is stored, and no address comes back', saved.status === 200 && saved.json.alerts.length === 1 && !saved.text.includes('hook.test/hook'), saved.json.alerts?.[0]?.hooks[0].address);
+  const before = (await (await fetch(`${FAKE}/requests`)).json())['lastQL.json'];
+  // meanwhile, two that must not be told
+  await quake('bmg2027wfar', 6, '100.1');
+  await sleep(15000);
+  await quake('bmg2027wlow', 3.9);
+  await sleep(15000);
+  const polls = (await (await fetch(`${FAKE}/requests`)).json())['lastQL.json'] - before;
+  check('BMKG is asked every 10 s with nobody watching', polls >= 2 && polls <= 4, `${polls} in 30 s`);
+  const known = (await ask('GET', '/v1/quakes', null, '')).json.quakes.map((q) => q.id);
+  check('one from before, outside the area or too small: silent', ['bmg2027wold', 'bmg2027wfar', 'bmg2027wlow'].every((id) => known.includes(id))
+    && (await posts('hook/fine')).length === 0 && (await posts('upload')).length === 0);
+
+  console.log('a quake');
+  const t = Date.now();
+  await quake('bmg2027whit', 5.2);
+  await until(async () => (await posts('hook/fine')).length, 20);
+  const [first] = await posts('hook/fine');
+  const got = first ? JSON.parse(first.body) : {};
+  check('the message is sent', got.mag === 5.2 && got.text === 'Banda Sea' && got.event === 'quake' && first.type === 'application/json', `${first?.at - t} ms ${first?.body}`);
+  check('with a picture at the host, uploaded once for three webhooks', got.picture?.startsWith(`${FAKE}/dc/pic`) && (await posts('upload')).length === 1, `${(await posts('upload'))[0]?.bytes} bytes`);
+  check('a webhook that failed gets it again', await until(async () => (await posts('hook/shaky')).length === 2, 30));
+  await sleep(12000);
+  check('one that refused does not', (await posts('hook/gone')).length === 1);
+  const state = (await ask('GET', '/v1/watchdog')).json.alerts[0].hooks.map((h) => `${h.last?.ok} ${h.last?.note}`);
+  check('the page can say how it went', state.join() === 'true status 204,true status 204,false status 404', state.join());
+  await quake('bmg2027whit', 5.6);
+  await sleep(12000);
+  check('a revision is not sent again', (await posts('hook/fine')).length === 1);
+
+  console.log('the picture address');
+  const link = await ask('GET', '/v1/quakes/bmg2027whit/picture.png', null, '');
+  check('it leads to the host, with a new picture after the revision', link.status === 302 && link.headers.get('location') !== got.picture, `${link.headers.get('location')} ${link.ms} ms`);
+  await fetch(`${FAKE}/pictures/down`);
+  const own = await ask('GET', '/v1/quakes/bmg2027wfar/picture.png', null, '');
+  check('while the host is down we give it ourselves', own.status === 200 && own.headers.get('content-type') === 'image/png' && own.bytes.subarray(1, 4).toString() === 'PNG', `${own.bytes.length} bytes, ${own.ms} ms for drawing it twice`);
+  await fetch(`${FAKE}/pictures/page`);
+  check('also when its link is no picture', (await ask('GET', '/v1/quakes/bmg2027wfar/picture.png', null, '')).status === 200);
+  check('unknown quakes have none', (await ask('GET', '/v1/quakes/bmg2027none/picture.png', null, '')).status === 404);
+
+  console.log('a restart, and a picture host that hangs');
+  await stop();
+  await start();
+  await sleep(12000);
+  check('the alert is still there and nothing is sent twice', (await ask('GET', '/v1/watchdog')).json.alerts.length === 1 && (await posts('hook/fine')).length === 1);
+  await fetch(`${FAKE}/pictures/hang`);
+  const t2 = Date.now();
+  await quake('bmg2027wtwo', 4.6);
+  await until(async () => (await posts('hook/fine')).length === 2, 30);
+  const second = (await posts('hook/fine'))[1];
+  check('the message does not wait long for it', second && second.at - t2 < 18000 && JSON.parse(second.body).picture === 'https://api-quake.lleans.dev/v1/quakes/bmg2027wtwo/picture.png', `${second?.at - t2} ms ${second?.body}`);
+  await fetch(`${FAKE}/pictures/ok`);
+
+  console.log('changes');
+  const renamed = await save(alert([{ id: 'hook0001', template: mine }, hook(4, 'moves')], { name: 'Banda 2' }));
+  check('an address left out is kept', renamed.status === 200 && renamed.json.alerts[0].name === 'Banda 2' && renamed.json.alerts[0].hooks.length === 2);
+  const tested = await ask('POST', '/v1/watchdog/alert001/test');
+  const test = JSON.parse((await posts('hook/fine'))[2]?.body ?? '{}');
+  check('the test button sends one', tested.status === 200 && test.event === 'test', `${tested.ms} ms`);
+  check('a redirect is not followed', (await posts('hook/moves')).length === 1 && (await posts('hook/elsewhere')).length === 0 && tested.json.alerts[0].hooks[1].last.ok === false, tested.json.alerts?.[0].hooks[1].last.note);
+  const gone = await ask('DELETE', '/v1/watchdog/alert001');
+  await quake('bmg2027wend', 6.1);
+  await sleep(22000);
+  check('a deleted alert is silent', gone.json.alerts.length === 0 && (await posts('hook/fine')).length === 3);
+  check('the log holds no key and no address', !log.replaceAll(/--var.*|env\.WATCHDOG_KEY.*/g, '').includes(KEY) && !log.includes('hook.test') && !log.includes('hook/fine'));
+} finally {
+  await stop();
+}
+if (failed) console.log(log.split('\n').filter((l) => /error|warn|panic/i.test(l)).slice(-20).join('\n'));
+console.log(failed ? `${failed} checks failed` : 'all checks passed');
+process.exit(failed ? 1 : 0);

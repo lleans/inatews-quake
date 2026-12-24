@@ -5,7 +5,8 @@ use std::time::Duration;
 use futures_util::future::{Either, select};
 use futures_util::stream::{Stream, StreamExt};
 use worker::{
-    AbortController, CacheMode, Delay, Fetch, Headers, Method, Request, RequestInit, Response, ResponseBody,
+    AbortController, CacheMode, Delay, Fetch, Headers, Method, Request, RequestInit, RequestRedirect,
+    Response, ResponseBody,
 };
 
 use crate::time::{Ms, SECOND};
@@ -60,6 +61,14 @@ async fn send<T>(
         .with_headers(headers)
         .with_cache(CacheMode::NoStore);
     let request = Request::new_with_init(url, &init).map_err(|e| e.to_string())?;
+    run(request, timeout, read).await
+}
+
+async fn run<T>(
+    request: Request,
+    timeout: Ms,
+    read: impl AsyncFnOnce(Response) -> worker::Result<T>,
+) -> Result<T, String> {
     let abort = AbortController::default();
     let signal = abort.signal();
     let work = Box::pin(async {
@@ -221,6 +230,84 @@ pub async fn gfz(url: &str) -> Result<Option<String>, String> {
     .await
 }
 
+/// A POST that is not followed anywhere else.
+fn post(url: &str, kind: &str, body: worker::wasm_bindgen::JsValue) -> worker::Result<Request> {
+    let headers = Headers::new();
+    headers.set("Content-Type", kind)?;
+    // a Worker sends none by itself, and some servers refuse that
+    headers.set("User-Agent", "earthquake-alert/1.0")?;
+    let mut init = RequestInit::new();
+    init.with_method(Method::Post)
+        .with_headers(headers)
+        .with_body(Some(body))
+        .with_redirect(RequestRedirect::Manual);
+    Request::new_with_init(url, &init)
+}
+
+/// Sends a message to a webhook and returns the status. The address is a secret, so it is in no error text.
+pub async fn send_message(address: &str, message: &str) -> Result<u16, &'static str> {
+    let address = match option_env!("HOOK_BASE") {
+        Some(test_server) => address.replacen("https://hook.test", test_server, 1),
+        None => address.to_string(),
+    };
+    let request =
+        post(&address, "application/json", message.into()).map_err(|_| "the address is not usable")?;
+    run(request, 10 * SECOND, async |response: Response| {
+        Ok(response.status_code())
+    })
+    .await
+    .map_err(|_| "no answer")
+}
+
+/// A free file host that takes uploads from scripts and needs no account. `PICTURE_HOST` is for tests.
+/// (pomf.lain.la, tried first, turns away every request that comes from a Cloudflare Worker.)
+const PICTURE_HOST: &str = match option_env!("PICTURE_HOST") {
+    Some(test_server) => test_server,
+    None => "https://qu.ax",
+};
+
+/// Puts a picture on the host and returns its address.
+pub async fn upload(name: &str, png: &[u8]) -> Result<String, String> {
+    const EDGE: &str = "quake-picture-7d1f0c3a9b";
+    let head = format!(
+        "--{EDGE}\r\nContent-Disposition: form-data; name=\"expiry\"\r\n\r\n-1\r\n\
+         --{EDGE}\r\nContent-Disposition: form-data; name=\"files[]\"; filename=\"{name}.png\"\r\nContent-Type: image/png\r\n\r\n"
+    );
+    let tail = format!("\r\n--{EDGE}--\r\n");
+    let form = [head.as_bytes(), png, tail.as_bytes()].concat();
+    let form = worker::js_sys::Uint8Array::from(form.as_slice());
+    let kind = format!("multipart/form-data; boundary={EDGE}");
+    let request = post(&format!("{PICTURE_HOST}/upload"), &kind, form.into()).map_err(|e| e.to_string())?;
+    let answer = run(request, 20 * SECOND, async |response: Response| {
+        match response.status_code() {
+            200 => body(response).await,
+            status => Err(worker::Error::RustError(format!("status {status}"))),
+        }
+    })
+    .await?;
+    let id = uploaded(&answer).ok_or("an answer without an address")?;
+    // The address in the answer is a page around the picture. This is the one that page gives to link previews.
+    // It is in no documentation, so it is only used when a picture is really there.
+    let address = format!("{PICTURE_HOST}/dc/{id}.png");
+    let request = Request::new(&address, Method::Head).map_err(|e| e.to_string())?;
+    let kind = run(request, 5 * SECOND, async |response: Response| {
+        response.headers().get("Content-Type")
+    })
+    .await?;
+    match kind.as_deref() {
+        Some("image/png") => Ok(address),
+        other => Err(format!("{address} is not the picture but {other:?}")),
+    }
+}
+
+/// The name the host gave the file.
+fn uploaded(answer: &[u8]) -> Option<String> {
+    let answer: serde_json::Value = serde_json::from_slice(answer).ok()?;
+    let id = answer.pointer("/files/0/url")?.as_str()?.rsplit('/').next()?;
+    let plain = (3..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric());
+    plain.then(|| id.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use futures_util::FutureExt;
@@ -230,6 +317,24 @@ mod tests {
 
     fn read(chunks: impl Stream<Item = worker::Result<Vec<u8>>> + Unpin) -> Option<Vec<u8>> {
         capped(chunks, 10).now_or_never().unwrap().ok()
+    }
+
+    #[test]
+    fn only_a_plain_name_is_taken_from_the_picture_host() {
+        let answer =
+            |url: &str| uploaded(format!(r#"{{"files":[{{"url":"{url}"}}],"success":true}}"#).as_bytes());
+        assert_eq!(answer("https://qu.ax/4OGwC").as_deref(), Some("4OGwC"));
+        for bad in [
+            "https://qu.ax/",
+            "https://qu.ax/a?b=c",
+            "https://qu.ax/..%2f..",
+            "",
+            "https://qu.ax/<b>x",
+        ] {
+            assert_eq!(answer(bad), None, "{bad}");
+        }
+        assert_eq!(uploaded(b"<html>"), None);
+        assert_eq!(uploaded(br#"{"success":false}"#), None);
     }
 
     #[test]

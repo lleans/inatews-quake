@@ -29,7 +29,9 @@ fn binding(route: &Route) -> &'static str {
             "LIMIT_DETAIL"
         }
         // these can cause requests to BMKG and GFZ
-        Route::Quake(_) | Route::Arrivals(_) => "LIMIT_DETAIL",
+        Route::Quake(_) | Route::Arrivals(_) | Route::Picture(_) => "LIMIT_DETAIL",
+        // before the key is looked at, so guessing it is slow
+        Route::Watchdog | Route::WatchPreview | Route::Watch(_) | Route::WatchTest(_) => "LIMIT_WATCHDOG",
         Route::Quakes { .. } | Route::Stations | Route::StationHistory | Route::Tsunamis | Route::Health => {
             "LIMIT_READ"
         }
@@ -86,9 +88,41 @@ pub async fn allows(env: &Env, route: &Route, client: String) -> bool {
     }
 }
 
+/// Shorter keys could be guessed, so they do not open anything.
+const SHORTEST_KEY: usize = 20;
+
+/// Whether `header` is `Bearer <key>`. Takes as long for a nearly right key as for a wrong one.
+pub fn is_owner(header: Option<&str>, key: &str) -> bool {
+    let given = header.and_then(|h| h.strip_prefix("Bearer ")).unwrap_or_default();
+    let differs = given
+        .bytes()
+        .zip(key.bytes())
+        .fold(0, |all, (a, b)| all | (a ^ b));
+    key.len() >= SHORTEST_KEY && given.len() == key.len() && std::hint::black_box(differs) == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_whole_key_opens() {
+        let key = "0123456789abcdefghij";
+        assert!(is_owner(Some("Bearer 0123456789abcdefghij"), key));
+        for bad in [
+            None,
+            Some(""),
+            Some("Bearer "),
+            Some(key),
+            Some("Bearer 0123456789abcdefghi"),
+            Some("Bearer 0123456789abcdefghiJ"),
+            Some("Bearer 0123456789abcdefghijk"),
+            Some("bearer 0123456789abcdefghij"),
+        ] {
+            assert!(!is_owner(bad, key), "{bad:?}");
+        }
+        assert!(!is_owner(Some("Bearer "), "") && !is_owner(Some("Bearer short"), "short"));
+    }
 
     #[test]
     fn one_key_per_subscriber() {

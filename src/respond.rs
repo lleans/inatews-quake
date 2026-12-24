@@ -64,9 +64,34 @@ pub fn error(error: ApiError) -> Result<Response> {
         .with_headers(headers))
 }
 
-pub fn preflight() -> Result<Response> {
+/// The owner's input was understood but cannot be used; `why` is for them to read.
+pub fn refused(why: &str) -> Result<Response> {
+    let body = serde_json::json!({ "error": { "code": "refused", "message": why } }).to_string();
+    Ok(Response::ok(body)?
+        .with_status(422)
+        .with_headers(headers(NO_STORE)?))
+}
+
+pub fn picture(png: Vec<u8>) -> Result<Response> {
+    let headers = headers("public, max-age=300")?;
+    headers.set("Content-Type", "image/png")?;
+    Ok(Response::from_bytes(png)?.with_headers(headers))
+}
+
+pub fn elsewhere(address: &str) -> Result<Response> {
+    let headers = headers("public, max-age=300")?;
+    headers.set("Location", address)?;
+    Ok(Response::empty()?.with_status(302).with_headers(headers))
+}
+
+pub fn preflight(for_owner: bool) -> Result<Response> {
     let headers = headers(NO_STORE)?;
-    headers.set("Access-Control-Allow-Methods", "GET, OPTIONS")?;
+    if for_owner {
+        headers.set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS")?;
+        headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type")?;
+    } else {
+        headers.set("Access-Control-Allow-Methods", "GET, OPTIONS")?;
+    }
     headers.set("Access-Control-Max-Age", "86400")?;
     Ok(Response::empty()?.with_status(204).with_headers(headers))
 }
