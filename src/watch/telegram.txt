@@ -1,5 +1,5 @@
 {
   "chat_id": "PUT YOUR CHAT ID HERE",
   "photo": "{{ picture }}",
-  "caption": "{% if event == "test" %}TEST: {% endif %}{% if tsunami %}Tsunami message from BMKG: {% endif %}M{{ mag }} {{ place }}\n{{ distance }}\n{{ time }}, {{ depth_text }}\n{{ url }}"
+  "caption": "{% if tsunami %}Tsunami message from BMKG: {{ tsunami.headline }}\n{% endif %}M{{ mag }} {{ place }}\n{{ distance }}\n{{ time }}, {{ depth_text }}\n{{ url }}"
 }

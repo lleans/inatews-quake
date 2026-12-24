@@ -20,6 +20,8 @@ use crate::{picture, respond, upstream};
 const KEY: &str = "watchdog";
 /// A message does not wait longer than this for its picture.
 const PICTURE_WAIT: Ms = 6 * SECOND;
+/// Whoever reads a tried tsunami message in a shared channel must not take it for a real one.
+const TRIED: &str = "TEST, not a real warning";
 /// The host may drop files nobody opened for long, so after this a picture is uploaded again.
 const HOSTED_FOR: Ms = 30 * DAY;
 /// Uploads that readers can cause. Pictures for messages do not count.
@@ -39,10 +41,13 @@ struct Hosted {
 #[derive(Deserialize)]
 struct Preview {
     template: String,
+    /// The alert's, as it will be sent.
+    #[serde(default)]
+    name: String,
     event: Event,
 }
 
-/// Which kind of message a test is to look like. It says "test" in every case.
+/// Which kind of message a test sends: the same one that the preview of that kind shows.
 #[derive(Deserialize)]
 struct Trial {
     event: Event,
@@ -234,10 +239,13 @@ impl Hub {
 
     /// The address for a message: at the host when that is quick, else our own, which leads there later.
     async fn picture_soon(self: &Rc<Self>, quake: &Quake) -> String {
-        let own = || format!("{}/v1/quakes/{}/picture.png", self.api, quake.id);
         self.uploaded_within(quake, PICTURE_WAIT)
             .await
-            .unwrap_or_else(own)
+            .unwrap_or_else(|| self.own_picture(quake))
+    }
+
+    fn own_picture(&self, quake: &Quake) -> String {
+        format!("{}/v1/quakes/{}/picture.png", self.api, quake.id)
     }
 
     pub(super) async fn picture(self: &Rc<Self>, id: &str) -> Result<Response> {
@@ -275,17 +283,21 @@ impl Hub {
                 let Some(asked) = body::<Preview>(req).await else {
                     return respond::error(ApiError::BadBody);
                 };
-                let answer = match template::message(&asked.template, &self.sample(asked.event)) {
-                    Ok(message) => json!({ "ok": true, "message": message }),
-                    Err(why) => json!({ "ok": false, "line": why.line, "message": why.why }),
-                };
+                let answer =
+                    match template::message(&asked.template, &self.sample(asked.event, &asked.name).await) {
+                        Ok(message) => json!({ "ok": true, "message": message }),
+                        Err(why) => json!({ "ok": false, "line": why.line, "message": why.why }),
+                    };
                 respond::json(&answer.to_string(), 0)
             }
             (Route::Watch(id), Method::Put) => {
                 let Some(wanted) = body::<Wanted>(req).await else {
                     return respond::error(ApiError::BadBody);
                 };
-                let samples = [self.sample(Event::Quake), self.sample(Event::Tsunami)];
+                let samples = [
+                    self.sample(Event::Quake, "").await,
+                    self.sample(Event::Tsunami, "").await,
+                ];
                 match self.with_watchdog(|w| w.put(&id, wanted, &samples, crate::now())) {
                     Ok(()) => self.changed().await,
                     Err(why) => respond::refused(&why),
@@ -296,30 +308,28 @@ impl Hub {
                 self.changed().await
             }
             (Route::WatchTest(id), _) => {
-                let tsunami = matches!(body::<Trial>(req).await, Some(t) if t.event == Event::Tsunami);
-                // whoever reads it in a shared channel must not take it for a real one
-                let headline = tsunami.then_some("TEST, not a real warning");
+                let event = body::<Trial>(req).await.map_or(Event::Quake, |t| t.event);
                 let watch = self.with_watchdog(|w| w.get(&id).cloned());
-                let (Some(watch), Some(quake)) = (watch, self.example(headline)) else {
+                let (Some(watch), Some(quake)) = (watch, self.example(event)) else {
                     return respond::refused("There is no such alert.");
                 };
                 join_all(watch.hooks.iter().map(|hook| async {
-                    let (sent, _) = self.send(&watch.name, hook, &quake, Event::Test).await;
+                    let (sent, _) = self.send(&watch.name, hook, &quake, event).await;
                     self.with_watchdog(|w| w.note(&watch.id, &hook.id, sent));
                 }))
                 .await;
                 self.changed().await
             }
-            _ => self.overview(),
+            _ => self.overview().await,
         }
     }
 
     async fn changed(self: &Rc<Self>) -> Result<Response> {
         self.save_watchdog().await?;
-        self.overview()
+        self.overview().await
     }
 
-    fn overview(&self) -> Result<Response> {
+    async fn overview(&self) -> Result<Response> {
         let presets: Vec<Value> = PRESETS
             .iter()
             .map(|(name, text)| json!({ "name": name, "text": text }))
@@ -327,35 +337,38 @@ impl Hub {
         let answer = json!({
             "alerts": self.with_watchdog(|w| w.shown()),
             "presets": presets,
-            "sample": self.sample(Event::Quake),
+            "sample": self.sample(Event::Quake, "").await,
         });
         respond::json(&answer.to_string(), 0)
     }
 
-    /// A recent quake to try things with, best one that was felt; with a tsunami message when it gets a headline.
-    fn example(&self, tsunami: Option<&str>) -> Option<Quake> {
+    /// A recent quake to try things with, best one that was felt. The preview and the test both use it.
+    fn example(&self, event: Event) -> Option<Quake> {
         let mut quake = self.with_catalog(|c| {
             let recent = c.list(0, 1.0);
             let felt = recent.iter().find(|q| q.felt.is_some());
             felt.or(recent.first()).map(|&q| q.clone())
         })?;
-        if let Some(headline) = tsunami {
+        if event == Event::Tsunami {
             quake.tsunami = Some(Tsunami {
                 subject: "PD-1".into(),
-                headline: headline.into(),
+                headline: TRIED.into(),
                 ended: false,
             });
         }
         Some(quake)
     }
 
-    fn sample(&self, event: Event) -> Value {
-        let headline = (event == Event::Tsunami).then_some("An example of a tsunami message");
-        let Some(quake) = self.example(headline) else {
+    async fn sample(&self, event: Event, name: &str) -> Value {
+        let Some(quake) = self.example(event) else {
             return Value::Null;
         };
-        let picture = format!("{}/v1/quakes/{}/picture.png", self.api, quake.id);
-        watch::data(event, &quake, "Example", &self.site, &picture)
+        let picture = self
+            .hosted(&quake)
+            .await
+            .unwrap_or_else(|| self.own_picture(&quake));
+        let name = if name.is_empty() { "Example" } else { name };
+        watch::data(event, &quake, name, &self.site, &picture)
     }
 }
 

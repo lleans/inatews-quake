@@ -26,7 +26,7 @@ fn quake(id: &str, mag: Option<f64>) -> Quake {
 
 fn sample() -> Value {
     data(
-        Event::Test,
+        Event::Quake,
         &quake("bmg2026yzik", Some(5.1)),
         "Home",
         "https://site.example",
@@ -65,7 +65,19 @@ fn every_preset_is_valid_with_and_without_details() {
         }
     }
     let discord: Value = serde_json::from_str(&template::message(PRESETS[1].1, &sample()).unwrap()).unwrap();
-    assert_eq!(discord["content"], "TEST: **M5.1** Sunda Strait");
+    assert_eq!(discord["content"], "**M5.1** Sunda Strait");
+    // a tried tsunami message is marked in its headline only, so each one has to show that
+    let mut warned = quake("bmg2026yzik", None);
+    warned.tsunami = Some(Tsunami {
+        subject: "PD-1".into(),
+        headline: "TEST, not a real warning".into(),
+        ended: false,
+    });
+    let warned = data(Event::Tsunami, &warned, "Home", "https://site.example", "");
+    for (name, preset) in PRESETS {
+        let message = template::message(preset, &warned).unwrap();
+        assert!(message.contains("TEST, not a real warning"), "{name}");
+    }
     assert_eq!(
         discord["embeds"][0]["description"],
         "22 Dec 2026, 16:30 WIB\n48 km deep\nFelt III Bengkunat\nFelt II-III Liwa\nFelt II-III Ile Ape"

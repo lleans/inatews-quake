@@ -72,8 +72,8 @@ try {
   check('no alerts yet, but presets and a sample', empty.json.alerts.length === 0 && empty.json.presets.length === 4 && typeof empty.json.sample.mag === 'number');
 
   console.log('the editor');
-  const preview = async (template, event = 'quake') => (await ask('POST', '/v1/watchdog/preview', { template, event })).json;
-  const shown = await Promise.all(empty.json.presets.flatMap((p) => ['quake', 'tsunami', 'test'].map((e) => preview(p.text, e))));
+  const preview = async (template, event = 'quake', name) => (await ask('POST', '/v1/watchdog/preview', { template, event, name })).json;
+  const shown = await Promise.all(empty.json.presets.flatMap((p) => ['quake', 'tsunami'].map((e) => preview(p.text, e))));
   check('every preset gives valid JSON', shown.every((s) => s.ok && JSON.parse(s.message)));
   const wrong = await preview('{\n  "a": "{{ nothing }}"\n}');
   check('a mistake is told with its line', wrong.ok === false && wrong.line === 2, `${wrong.line}: ${wrong.message}`);
@@ -85,7 +85,7 @@ try {
   check('loops in loops end quickly', Date.now() - t0 < 500, `${Date.now() - t0} ms`);
 
   console.log('an alert');
-  const mine = '{ "text": {{ place | json }}, "mag": {{ mag }}, "event": "{{ event }}", "picture": "{{ picture }}", "url": "{{ url }}", "warning": "{% if tsunami %}{{ tsunami.headline }}{% endif %}", "felt": [{% for f in felt %}"{{ f.place }}"{% if not loop.last %},{% endif %}{% endfor %}] }';
+  const mine = '{ "alert": "{{ alert }}", "text": {{ place | json }}, "mag": {{ mag }}, "event": "{{ event }}", "picture": "{{ picture }}", "url": "{{ url }}", "warning": "{% if tsunami %}{{ tsunami.headline }}{% endif %}", "felt": [{% for f in felt %}"{{ f.place }}"{% if not loop.last %},{% endif %}{% endfor %}] }';
   const hook = (id, name, template = mine) => ({ id: `hook000${id}`, address: `https://hook.test/hook/${name}`, template });
   const alert = (hooks, more = {}) => ({ name: 'Banda', area: { kind: 'box', west: 125, south: -10, east: 132, north: -4 }, minMag: 4, on: true, hooks, ...more });
   const save = (body, id = 'alert001') => ask('PUT', `/v1/watchdog/${id}`, body);
@@ -150,11 +150,11 @@ try {
   const renamed = await save(alert([{ id: 'hook0001', template: mine }, hook(4, 'moves')], { name: 'Banda 2' }));
   check('an address left out is kept', renamed.status === 200 && renamed.json.alerts[0].name === 'Banda 2' && renamed.json.alerts[0].hooks.length === 2);
   const tested = await ask('POST', '/v1/watchdog/alert001/test');
-  const test = JSON.parse((await posts('hook/fine'))[2]?.body ?? '{}');
-  check('the test button sends one', tested.status === 200 && test.event === 'test', `${tested.ms} ms`);
+  const test = (await posts('hook/fine'))[2]?.body ?? '{}';
+  check('the test button sends what the preview shows', tested.status === 200 && test === (await preview(mine, 'quake', 'Banda 2')).message, `${tested.ms} ms ${test}`);
   const wave = await ask('POST', '/v1/watchdog/alert001/test', { event: 'tsunami' });
-  const waved = JSON.parse((await posts('hook/fine'))[3]?.body ?? '{}');
-  check('also as a tsunami message, and still marked as a test', wave.status === 200 && waved.event === 'test' && waved.warning === 'TEST, not a real warning' && test.warning === '', JSON.stringify(waved.warning));
+  const waved = (await posts('hook/fine'))[3]?.body ?? '{}';
+  check('also as a tsunami message, marked as a test', wave.status === 200 && waved === (await preview(mine, 'tsunami', 'Banda 2')).message && JSON.parse(waved).event === 'tsunami' && waved.includes('TEST, not a real warning'), waved);
   check('a redirect is not followed', (await posts('hook/moves')).length === 2 && (await posts('hook/elsewhere')).length === 0 && tested.json.alerts[0].hooks[1].last.ok === false, tested.json.alerts?.[0].hooks[1].last.note);
   const gone = await ask('DELETE', '/v1/watchdog/alert001');
   await quake('bmg2027wend', 6.1);

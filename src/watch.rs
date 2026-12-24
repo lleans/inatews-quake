@@ -126,7 +126,6 @@ struct WantedHook {
 pub enum Event {
     Quake,
     Tsunami,
-    Test,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
