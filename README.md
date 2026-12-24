@@ -94,6 +94,9 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
   public-domain coastline and towns in `src/picture` (made by `tools/picture-data.py`) and the Inter font. They are kept
   at [qu.ax](https://qu.ax), a free file host, and `/picture.png` leads there. While that host is down or refuses, the
   API sends the picture itself. Readers can cause at most 60 uploads an hour.
+- **A tsunami's picture** also shows how high the sea may rise, from the two maps BMKG publishes some 10 s after a
+  warning (`src/water.rs` reads them as the website does; `SEAS=<folder> cargo test seas` compares the two), BMKG's
+  number of the warning (PD-1, PD-2, ...), and the measured heights once there are any. Without readable maps it is a picture of the quake with the warning as its title.
 
 ## Watchdog: alerts to webhooks
 
@@ -108,12 +111,13 @@ openssl rand -hex 24   # then Cloudflare dashboard > this Worker > Settings > Va
 |---|---|
 | `GET /v1/watchdog` | The alerts, the starting messages, and sample values |
 | `PUT`, `DELETE /v1/watchdog/{id}` | Make, change or remove one: at most 20, each with up to 3 webhooks |
-| `POST /v1/watchdog/{id}/test` | Send a recent quake to its webhooks now; with `{"event":"tsunami"}`, as one with a made-up tsunami message whose headline says it is a test |
+| `POST /v1/watchdog/{id}/test` | Send a recent quake to its webhooks now; with `{"event":"tsunami"}`, as the first warning of BMKG's last tsunami, with a headline that says it is a test |
 | `POST /v1/watchdog/preview` | What a message template gives: exactly what the test sends |
 
 - **When** (`src/watch.rs`). BMKG is asked every 10 s while an alert is on, every 5 s while a page is open. A quake is
-  told once per alert, when it is at most 30 minutes old, and once more when BMKG sends a tsunami message for it. What
-  is to be sent is stored first, so a restart loses nothing; in rare cases that means a message comes twice.
+  told once per alert, when it is at most 30 minutes old. A tsunami is followed for a day: the first warning, a higher
+  level, the first measurements and a clearly higher one (0.2 m and a quarter more), and the end. What is to be sent
+  is stored first, so a restart loses nothing; in rare cases that means a message comes twice.
 - **Retries.** No answer, 429 and 5xx are tried again after 10 s, 30 s, 2 min and 10 min. Other refusals are final.
 - **Messages** (`src/template.rs`) are JSON with `{{ values }}`, `{% if %}` and `{% for %}`. This is a small language of
   its own that can only read the quake's values: it has no functions, assignments, files or requests, and its length,

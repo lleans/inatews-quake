@@ -7,6 +7,7 @@ use crate::model::Quake;
 use crate::template;
 use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND, format as iso_text, iso_opt};
 use crate::towns::{km, nearest};
+use crate::tsunami::Warned;
 
 const MAX_WATCHES: usize = 20;
 const MAX_HOOKS: usize = 3;
@@ -16,8 +17,10 @@ const MAX_NAME: usize = 60;
 const NEAR_KM: f64 = 300.0;
 /// Older quakes that BMKG adds late are not worth an alarm.
 const RECENT: Ms = 30 * MINUTE;
-/// A tsunami message for a quake that was already told.
-const TSUNAMI_RECENT: Ms = 6 * HOUR;
+/// Tsunami messages for a quake that was already told. A warning can last most of a day.
+pub const TSUNAMI_RECENT: Ms = DAY;
+/// A new highest measurement is news when it is this many metres and this many times higher than the last one told.
+const HIGHER: (f64, f64) = (0.2, 1.25);
 /// Waits after a failed attempt. After the last one the message is given up.
 const RETRY: [Ms; 4] = [10 * SECOND, 30 * SECOND, 2 * MINUTE, 10 * MINUTE];
 /// Sent in one round, to stay far below the 50 requests one run may make.
@@ -128,6 +131,35 @@ pub enum Event {
     Tsunami,
 }
 
+/// What a tsunami message is about.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum News {
+    #[default]
+    First,
+    /// BMKG's level went up, and with it the height it expects.
+    Raised,
+    /// The first measurements, or a clearly higher one.
+    Measured,
+    Ended,
+    Test,
+}
+
+impl News {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::First => "Tsunami warning",
+            Self::Raised => "Warning raised",
+            Self::Measured => "Measured at the coast",
+            Self::Ended => "Warning ended",
+            Self::Test => "Tsunami test",
+        }
+    }
+}
+
+/// BMKG's three classes. Its levels Waspada, Siaga and Awas mean these heights.
+pub const EXPECTED: [&str; 3] = ["under 0.5 m", "0.5\u{2013}3 m", "over 3 m"];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Told {
     watch: String,
@@ -135,6 +167,43 @@ struct Told {
     ids: Vec<String>,
     at: Ms,
     tsunami: bool,
+    /// What the tsunami messages said so far: BMKG's level, the highest measurement, and that it is over.
+    #[serde(default)]
+    step: usize,
+    #[serde(default)]
+    highest: f64,
+    #[serde(default)]
+    ended: bool,
+}
+
+impl Told {
+    /// What there is to say now that was not said yet. It counts as said from here on.
+    fn news(&mut self, quake: &Quake, warned: Option<&Warned>) -> Option<News> {
+        let ended = quake.tsunami.as_ref()?.ended;
+        if ended {
+            let news = self.tsunami && !self.ended;
+            self.ended = true;
+            return news.then_some(News::Ended);
+        }
+        let step = warned.map_or(0, Warned::step);
+        let highest = warned.and_then(Warned::highest).map_or(0.0, |g| g.height);
+        let (more, times) = HIGHER;
+        let higher = highest >= self.highest + more && highest >= self.highest * times;
+        let news = if !self.tsunami || self.ended {
+            News::First
+        } else if step > self.step.max(1) {
+            News::Raised
+        } else if higher || (self.highest == 0.0 && highest > 0.0) {
+            News::Measured
+        } else {
+            return None;
+        };
+        // of a warning that comes back nothing was told yet
+        let before = if news == News::First { 0 } else { self.step };
+        (self.tsunami, self.ended) = (true, false);
+        (self.step, self.highest) = (step.max(before), highest);
+        Some(news)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -143,6 +212,8 @@ pub struct Task {
     pub hook: String,
     pub quake: String,
     pub event: Event,
+    #[serde(default)]
+    pub news: News,
     tries: usize,
     at: Ms,
 }
@@ -172,10 +243,6 @@ fn is_address(address: &str) -> bool {
         && host
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
-}
-
-pub fn under_warning(quake: &Quake) -> bool {
-    quake.tsunami.as_ref().is_some_and(|t| !t.ended)
 }
 
 impl Watchdog {
@@ -259,26 +326,34 @@ impl Watchdog {
 
     /// Compares the recent quakes with the alerts and notes what to send. It can be given the same quakes again and
     /// again, so nothing is lost when a poll was missed. True when there is something new to send.
-    pub fn look<'q>(&mut self, quakes: impl IntoIterator<Item = &'q Quake>, now: Ms) -> bool {
+    /// `warned`: what BMKG says about the tsunami of a quake.
+    pub fn look<'q>(
+        &mut self,
+        quakes: impl IntoIterator<Item = &'q Quake>,
+        warned: impl Fn(&Quake) -> Option<Warned>,
+        now: Ms,
+    ) -> bool {
         self.told.retain(|t| now - t.at < DAY);
         let before = self.tasks.len();
         for quake in quakes {
             let ids = || std::iter::once(&quake.id).chain(&quake.wib_ids);
-            let warned = under_warning(quake);
+            let warned = quake.tsunami.as_ref().and_then(|_| warned(quake));
             for watch in self.watches.iter().filter(|w| w.on) {
                 let told = self
                     .told
                     .iter_mut()
                     .find(|t| t.watch == watch.id && ids().any(|id| t.ids.contains(id)));
-                let event = match told {
+                let (event, news) = match told {
                     Some(told) => {
                         let new: Vec<String> = ids().filter(|id| !told.ids.contains(id)).cloned().collect();
                         told.ids.extend(new);
-                        if !warned || told.tsunami || now - quake.time > TSUNAMI_RECENT {
+                        if now - quake.time > TSUNAMI_RECENT {
                             continue;
                         }
-                        told.tsunami = true;
-                        Event::Tsunami
+                        let Some(news) = told.news(quake, warned.as_ref()) else {
+                            continue;
+                        };
+                        (Event::Tsunami, news)
                     }
                     None => {
                         // one without a magnitude is looked at again when BMKG adds it
@@ -289,13 +364,18 @@ impl Watchdog {
                         {
                             continue;
                         }
-                        self.told.push(Told {
+                        let mut told = Told {
                             watch: watch.id.clone(),
                             ids: ids().cloned().collect(),
                             at: now,
-                            tsunami: warned,
-                        });
-                        if warned { Event::Tsunami } else { Event::Quake }
+                            tsunami: false,
+                            step: 0,
+                            highest: 0.0,
+                            ended: false,
+                        };
+                        let news = told.news(quake, warned.as_ref());
+                        self.told.push(told);
+                        news.map_or((Event::Quake, News::First), |news| (Event::Tsunami, news))
                     }
                 };
                 self.tasks.extend(watch.hooks.iter().map(|hook| Task {
@@ -303,6 +383,7 @@ impl Watchdog {
                     hook: hook.id.clone(),
                     quake: quake.id.clone(),
                     event,
+                    news,
                     tries: 0,
                     at: now,
                 }));
@@ -450,12 +531,50 @@ fn felt(text: Option<&str>) -> Vec<Value> {
         .collect()
 }
 
+/// "MAUROLE-ENDE" as "Maurole-Ende", without the country BMKG sometimes adds.
+fn gauge_name(name: &str) -> String {
+    let mut start = true;
+    let place = name.split(',').next().unwrap_or(name).trim();
+    let letter = |c: char| {
+        let out = if start {
+            c.to_ascii_uppercase()
+        } else {
+            c.to_ascii_lowercase()
+        };
+        start = !c.is_alphabetic();
+        out
+    };
+    place.chars().map(letter).collect()
+}
+
+/// What a template sees as `tsunami`.
+fn tsunami(quake: &Quake, warned: Option<&Warned>, news: News) -> Option<Value> {
+    let message = quake.tsunami.as_ref()?;
+    let expected = warned.and_then(|w| EXPECTED.get(w.step().checked_sub(1)?));
+    let measured = warned.and_then(Warned::highest);
+    Some(json!({
+        "news": news.title(),
+        "headline": message.headline,
+        "subject": message.subject,
+        "expected": expected,
+        "measured": measured.map(|g| format!("{:.2} m at {}", g.height, gauge_name(&g.name))),
+        "ended": message.ended,
+    }))
+}
+
 /// Every value a template can use. All names are always there, null when there is nothing.
-pub fn data(event: Event, quake: &Quake, name: &str, site: &str, picture: &str) -> Value {
+/// `event`: for a tsunami, what is new and what BMKG says.
+pub fn data(
+    event: Option<(News, Option<&Warned>)>,
+    quake: &Quake,
+    name: &str,
+    site: &str,
+    picture: &str,
+) -> Value {
     let town = nearest((quake.lat, quake.lon));
     let maps = format!("https://www.google.com/maps?q={},{}", quake.lat, quake.lon);
     json!({
-        "event": event,
+        "event": if event.is_some() { Event::Tsunami } else { Event::Quake },
         "alert": name,
         "mag": quake.mag.map(|m| (m * 10.0).round() / 10.0),
         "place": place_name(quake),
@@ -468,7 +587,7 @@ pub fn data(event: Event, quake: &Quake, name: &str, site: &str, picture: &str) 
         "lat": quake.lat,
         "lon": quake.lon,
         "felt": felt(quake.felt.as_deref()),
-        "tsunami": quake.tsunami.as_ref().filter(|t| !t.ended).map(|t| json!({ "subject": t.subject, "headline": t.headline })),
+        "tsunami": event.and_then(|(news, warned)| tsunami(quake, warned, news)),
         "id": quake.id,
         "url": format!("{site}/quake/{}", quake.id),
         "maps": maps,

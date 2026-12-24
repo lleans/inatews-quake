@@ -11,15 +11,24 @@ use worker::{Delay, Method, Request, Response, Result};
 use super::{Answer, Hub, Job};
 use crate::error::ApiError;
 use crate::model::{Quake, StationList, Tsunami};
+use crate::picture::Wave;
 use crate::route::Route;
 use crate::template;
-use crate::time::{DAY, HOUR, Ms, SECOND};
-use crate::watch::{self, Event, Hook, PRESETS, Sent, Task, Wanted, Watchdog};
+use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND};
+use crate::tsunami::Warned;
+use crate::upstream::Got;
+use crate::watch::{self, Event, Hook, News, PRESETS, Sent, TSUNAMI_RECENT, Task, Wanted, Watchdog};
+use crate::water::Sea;
 use crate::{picture, respond, upstream};
 
 const KEY: &str = "watchdog";
 /// A message does not wait longer than this for its picture.
 const PICTURE_WAIT: Ms = 6 * SECOND;
+/// BMKG's map of the height comes up to 10 s after its warning, and it is worth waiting for.
+const SEA_WAIT: Ms = 14 * SECOND;
+/// While a warning is this young its map may still come: after these waits it is asked for again.
+const SEA_YOUNG: Ms = 5 * MINUTE;
+const SEA_AGAIN: [Ms; 3] = [3 * SECOND, 4 * SECOND, 5 * SECOND];
 /// Whoever reads a tried tsunami message in a shared channel must not take it for a real one.
 const TRIED: &str = "TEST, not a real warning";
 /// The host may drop files nobody opened for long, so after this a picture is uploaded again.
@@ -53,16 +62,71 @@ struct Trial {
     event: Event,
 }
 
-fn shows(quake: &Quake) -> String {
-    let depth = quake.depth.map(f64::round);
-    format!(
-        "{:?} {:.2} {:.2} {depth:?} {} {}",
-        quake.mag,
-        quake.lat,
-        quake.lon,
-        quake.time / 60_000,
-        quake.place
-    )
+/// What a message and its picture are about.
+#[derive(Clone)]
+struct Subject {
+    quake: Quake,
+    /// For a tsunami: what BMKG says about it.
+    warned: Option<Warned>,
+    test: bool,
+}
+
+impl Subject {
+    fn shows(&self) -> String {
+        let quake = &self.quake;
+        let depth = quake.depth.map(f64::round);
+        let mut out = format!(
+            "{:?} {:.2} {:.2} {depth:?} {} {}",
+            quake.mag,
+            quake.lat,
+            quake.lon,
+            quake.time / 60_000,
+            quake.place
+        );
+        if let Some(w) = &self.warned {
+            // a message can gain gauges in a later file
+            let gauges = (w.message.gauges.len(), w.highest().map(|g| g.height));
+            out.push_str(&format!(" {} {} {gauges:?}", w.message.wib_id, w.ended));
+        }
+        if quake.tsunami.is_some() {
+            out.push_str(&format!(" {} {:?}", self.title(), self.number()));
+        }
+        out
+    }
+
+    /// Where its picture is noted. One from a test must not stand for the real one.
+    fn key(&self) -> String {
+        format!(
+            "picture:{}{}",
+            self.quake.id,
+            if self.test { ":test" } else { "" }
+        )
+    }
+
+    fn title(&self) -> &'static str {
+        let ended = self.warned.as_ref().is_some_and(|w| w.ended);
+        match (self.test, ended) {
+            (true, _) => News::Test.title(),
+            (false, true) => News::Ended.title(),
+            (false, false) => News::First.title(),
+        }
+    }
+
+    /// "PD-2", from BMKG's "Warning Tsunami PD-2".
+    fn number(&self) -> Option<&str> {
+        let warned = self.warned.as_ref().map(|w| &w.message.stage);
+        let subject = warned.or(self.quake.tsunami.as_ref().map(|t| &t.subject))?;
+        subject.split_whitespace().find(|w| w.starts_with("PD-"))
+    }
+
+    fn is_young(&self) -> bool {
+        let sent = self.warned.as_ref().and_then(|w| w.message.sent_at);
+        !self.test && sent.is_some_and(|sent| crate::now() - sent < SEA_YOUNG)
+    }
+}
+
+async fn wait(time: Ms) {
+    Delay::from(Duration::from_millis(time.unsigned_abs())).await;
 }
 
 impl Hub {
@@ -100,12 +164,27 @@ impl Hub {
         if !self.with_watchdog(|w| w.watches()) {
             return Ok(());
         }
-        let news = self.with_catalog(|c| self.with_watchdog(|w| w.look(c.list(now - 6 * HOUR, 0.0), now)));
+        let warned = |quake: &Quake| self.warned(quake);
+        let news = self
+            .with_catalog(|c| self.with_watchdog(|w| w.look(c.list(now - TSUNAMI_RECENT, 0.0), warned, now)));
         if news {
             self.save_watchdog().await?;
             self.send_due();
         }
         Ok(())
+    }
+
+    fn warned(&self, quake: &Quake) -> Option<Warned> {
+        quake.tsunami.as_ref()?;
+        self.tsunamis.borrow().as_ref()?.about(&quake.wib_ids)
+    }
+
+    fn subject(&self, quake: Quake) -> Subject {
+        Subject {
+            warned: self.warned(&quake),
+            quake,
+            test: false,
+        }
     }
 
     /// Runs beside everything else. Called at every poll too, for messages that failed before.
@@ -140,16 +219,26 @@ impl Hub {
             Err(_) => None, // withdrawn by BMKG, or listed under another id
         };
         let (sent, again) = match (found, quake) {
-            (Some((name, hook)), Some(quake)) => self.send(&name, &hook, &quake, task.event).await,
+            (Some((name, hook)), Some(quake)) => {
+                let news = (task.event == Event::Tsunami).then_some(task.news);
+                self.send(&name, &hook, &self.subject(quake), news).await
+            }
             _ => (note(false, "BMKG withdrew the quake".into()), false),
         };
         self.with_watchdog(|w| w.done(task, sent, again, crate::now()));
     }
 
     /// Sends one message. The second value says whether another attempt can help.
-    async fn send(self: &Rc<Self>, name: &str, hook: &Hook, quake: &Quake, event: Event) -> (Sent, bool) {
-        let picture = self.picture_soon(quake).await;
-        let data = watch::data(event, quake, name, &self.site, &picture);
+    async fn send(
+        self: &Rc<Self>,
+        name: &str,
+        hook: &Hook,
+        subject: &Subject,
+        news: Option<News>,
+    ) -> (Sent, bool) {
+        let picture = self.picture_soon(subject).await;
+        let event = news.map(|news| (news, subject.warned.as_ref()));
+        let data = watch::data(event, &subject.quake, name, &self.site, &picture);
         let (message, problem) = match template::message(&hook.template, &data) {
             Ok(message) => (message, None),
             // an alert must not be lost to a typing mistake
@@ -176,14 +265,38 @@ impl Hub {
 
     // ---- the picture ----
 
-    async fn hosted(&self, quake: &Quake) -> Option<String> {
-        let key = format!("picture:{}", quake.id);
-        let text: Option<String> = self.state.storage().get(&key).await.unwrap_or_default();
+    async fn hosted(&self, subject: &Subject) -> Option<String> {
+        let text: Option<String> = self.state.storage().get(&subject.key()).await.unwrap_or_default();
         let hosted: Hosted = serde_json::from_str(&text?).ok()?;
-        (hosted.shows == shows(quake) && crate::now() - hosted.at < HOSTED_FOR).then_some(hosted.address)
+        (hosted.shows == subject.shows() && crate::now() - hosted.at < HOSTED_FOR).then_some(hosted.address)
     }
 
-    async fn drawn(&self, quake: &Quake) -> Option<Vec<u8>> {
+    /// BMKG's map of the height, and whether it may still come.
+    async fn sea(&self, subject: &Subject) -> (Option<Sea>, bool) {
+        let Some(message) = subject.warned.as_ref().map(|w| &w.message) else {
+            return (None, false);
+        };
+        let file = |url: &Option<String>| Some(url.as_ref()?.rsplit('/').next()?.to_string());
+        let (Some(height), Some(arrival)) = (file(&message.maps.height), file(&message.maps.arrival)) else {
+            return (None, false);
+        };
+        let (height, arrival) =
+            futures_util::future::join(upstream::get_owned(height), upstream::get_owned(arrival)).await;
+        match (height, arrival) {
+            (Got::Found(height), Got::Found(arrival)) => {
+                let quake = &subject.quake;
+                let places = [(message.lat, message.lon), (quake.lat, quake.lon)];
+                let sea = Sea::read(&height, &arrival, &places);
+                if sea.is_none() {
+                    worker::console_warn!("{}: unreadable map of the height", message.wib_id);
+                }
+                (sea, false)
+            }
+            _ => (None, true),
+        }
+    }
+
+    async fn drawn(&self, subject: &Subject, sea: Option<Sea>) -> Option<Vec<u8>> {
         // without the station list, the picture is only without stations
         let _ = self.load_stations().await;
         let stations = self
@@ -193,16 +306,30 @@ impl Hub {
             .and_then(|text| serde_json::from_str::<StationList>(text).ok())
             .map(|list| list.stations)
             .unwrap_or_default();
-        picture::draw(quake, &stations)
+        let wave = subject.quake.tsunami.as_ref().map(|_| Wave {
+            title: subject.title(),
+            number: subject.number(),
+            sea,
+            gauges: subject.warned.as_ref().map_or(&[], |w| &w.message.gauges),
+        });
+        picture::draw(&subject.quake, &stations, wave.as_ref())
     }
 
     /// Draws and uploads once, however many ask. The answer's body is the address.
-    fn upload(self: &Rc<Self>, quake: &Quake) -> Job {
-        let (hub, quake) = (Rc::clone(self), quake.clone());
-        let shows = shows(&quake);
-        self.start(format!("picture:{}:{shows}", quake.id), async move {
-            let png = hub.drawn(&quake).await.ok_or(ApiError::Internal)?;
-            let address = upstream::upload(&quake.id, &png).await.map_err(|why| {
+    fn upload(self: &Rc<Self>, subject: &Subject) -> Job {
+        let (hub, subject) = (Rc::clone(self), subject.clone());
+        let (shows, key) = (subject.shows(), subject.key());
+        self.start(format!("{key}:{shows}"), async move {
+            let (mut sea, mut comes) = hub.sea(&subject).await;
+            for time in SEA_AGAIN.into_iter().take_while(|_| subject.is_young()) {
+                if !comes {
+                    break;
+                }
+                wait(time).await;
+                (sea, comes) = hub.sea(&subject).await;
+            }
+            let png = hub.drawn(&subject, sea).await.ok_or(ApiError::Internal)?;
+            let address = upstream::upload(&subject.quake.id, &png).await.map_err(|why| {
                 worker::console_warn!("picture host: {why}");
                 ApiError::Internal
             })?;
@@ -210,15 +337,14 @@ impl Hub {
                 body: address.as_str().into(),
                 max_age: 0,
             };
-            if let Ok(text) = serde_json::to_string(&Hosted {
-                shows,
-                address,
-                at: crate::now(),
-            }) && let Err(why) = hub
-                .state
-                .storage()
-                .put(&format!("picture:{}", quake.id), text)
-                .await
+            // one without its map is not kept while the map may still come
+            if !(comes && subject.is_young())
+                && let Ok(text) = serde_json::to_string(&Hosted {
+                    shows,
+                    address,
+                    at: crate::now(),
+                })
+                && let Err(why) = hub.state.storage().put(&key, text).await
             {
                 worker::console_error!("storage: {why}");
             }
@@ -226,22 +352,26 @@ impl Hub {
         })
     }
 
-    async fn uploaded_within(self: &Rc<Self>, quake: &Quake, wait: Ms) -> Option<String> {
-        if let Some(address) = self.hosted(quake).await {
+    async fn uploaded_within(self: &Rc<Self>, subject: &Subject, most: Ms) -> Option<String> {
+        if let Some(address) = self.hosted(subject).await {
             return Some(address);
         }
-        let limit = Delay::from(Duration::from_millis(wait.unsigned_abs()));
-        match select(self.upload(quake), Box::pin(limit)).await {
+        match select(self.upload(subject), Box::pin(wait(most))).await {
             Either::Left((Ok(answer), _)) => Some(answer.body.to_string()),
             _ => None,
         }
     }
 
     /// The address for a message: at the host when that is quick, else our own, which leads there later.
-    async fn picture_soon(self: &Rc<Self>, quake: &Quake) -> String {
-        self.uploaded_within(quake, PICTURE_WAIT)
+    async fn picture_soon(self: &Rc<Self>, subject: &Subject) -> String {
+        let most = if subject.warned.is_some() {
+            SEA_WAIT
+        } else {
+            PICTURE_WAIT
+        };
+        self.uploaded_within(subject, most)
             .await
-            .unwrap_or_else(|| self.own_picture(quake))
+            .unwrap_or_else(|| self.own_picture(&subject.quake))
     }
 
     fn own_picture(&self, quake: &Quake) -> String {
@@ -253,7 +383,10 @@ impl Hub {
             Ok((quake, _)) => quake,
             Err(error) => return respond::error(error),
         };
-        if let Some(address) = self.hosted(&quake).await {
+        // without them it is a picture of the quake alone
+        let _ = self.load_tsunamis().await;
+        let subject = self.subject(quake);
+        if let Some(address) = self.hosted(&subject).await {
             return respond::elsewhere(&address);
         }
         let hour = crate::now() / HOUR;
@@ -261,11 +394,12 @@ impl Hub {
         let count = if last == hour { count } else { 0 };
         if count < UPLOADS_PER_HOUR {
             self.uploads.set((hour, count + 1));
-            if let Some(address) = self.uploaded_within(&quake, PICTURE_WAIT).await {
+            if let Some(address) = self.uploaded_within(&subject, PICTURE_WAIT).await {
                 return respond::elsewhere(&address);
             }
         }
-        match self.drawn(&quake).await {
+        let (sea, _) = self.sea(&subject).await;
+        match self.drawn(&subject, sea).await {
             Some(png) => respond::picture(png),
             None => respond::error(ApiError::Internal),
         }
@@ -278,6 +412,7 @@ impl Hub {
             return respond::error(error);
         }
         self.load_watchdog().await?;
+        self.load_tsunamis().await?;
         match (route, req.method()) {
             (Route::WatchPreview, _) => {
                 let Some(asked) = body::<Preview>(req).await else {
@@ -310,11 +445,11 @@ impl Hub {
             (Route::WatchTest(id), _) => {
                 let event = body::<Trial>(req).await.map_or(Event::Quake, |t| t.event);
                 let watch = self.with_watchdog(|w| w.get(&id).cloned());
-                let (Some(watch), Some(quake)) = (watch, self.example(event)) else {
+                let (Some(watch), Some(subject)) = (watch, self.example(event)) else {
                     return respond::refused("There is no such alert.");
                 };
                 join_all(watch.hooks.iter().map(|hook| async {
-                    let (sent, _) = self.send(&watch.name, hook, &quake, event).await;
+                    let (sent, _) = self.send(&watch.name, hook, &subject, tried(event)).await;
                     self.with_watchdog(|w| w.note(&watch.id, &hook.id, sent));
                 }))
                 .await;
@@ -334,42 +469,68 @@ impl Hub {
             .iter()
             .map(|(name, text)| json!({ "name": name, "text": text }))
             .collect();
+        let mut sample = self.sample(Event::Quake, "").await;
+        if let Some(place) = sample.get_mut("tsunami") {
+            // for the list of values: a quake alone has none
+            let mut wave = self.sample(Event::Tsunami, "").await;
+            *place = wave.get_mut("tsunami").map(Value::take).unwrap_or_default();
+        }
         let answer = json!({
             "alerts": self.with_watchdog(|w| w.shown()),
             "presets": presets,
-            "sample": self.sample(Event::Quake, "").await,
+            "sample": sample,
         });
         respond::json(&answer.to_string(), 0)
     }
 
-    /// A recent quake to try things with, best one that was felt. The preview and the test both use it.
-    fn example(&self, event: Event) -> Option<Quake> {
+    /// What to try things with. The preview and the test both use it. A tsunami is BMKG's last real one, long over,
+    /// as it was when the warning was new.
+    fn example(&self, event: Event) -> Option<Subject> {
+        let tried = |number: &str| Tsunami {
+            subject: number.into(),
+            headline: TRIED.into(),
+            ended: false,
+        };
+        if event == Event::Tsunami
+            && let Some(warned) = self.tsunamis.borrow().as_ref().and_then(|t| t.example())
+            && let Some((quake, _)) = self.with_catalog(|c| c.find(&warned.message.wib_id))
+        {
+            return Some(Subject {
+                quake: Quake {
+                    tsunami: Some(tried(&warned.message.stage)),
+                    ..quake
+                },
+                warned: Some(warned),
+                test: true,
+            });
+        }
         let mut quake = self.with_catalog(|c| {
             let recent = c.list(0, 1.0);
             let felt = recent.iter().find(|q| q.felt.is_some());
             felt.or(recent.first()).map(|&q| q.clone())
         })?;
-        if event == Event::Tsunami {
-            quake.tsunami = Some(Tsunami {
-                subject: "PD-1".into(),
-                headline: TRIED.into(),
-                ended: false,
-            });
-        }
-        Some(quake)
+        quake.tsunami = (event == Event::Tsunami).then(|| tried("PD-1"));
+        Some(Subject {
+            quake,
+            warned: None,
+            test: event == Event::Tsunami,
+        })
     }
 
     async fn sample(&self, event: Event, name: &str) -> Value {
-        let Some(quake) = self.example(event) else {
+        let Some(subject) = self.example(event) else {
             return Value::Null;
         };
-        let picture = self
-            .hosted(&quake)
-            .await
-            .unwrap_or_else(|| self.own_picture(&quake));
+        let hosted = self.hosted(&subject).await;
+        let picture = hosted.unwrap_or_else(|| self.own_picture(&subject.quake));
         let name = if name.is_empty() { "Example" } else { name };
-        watch::data(event, &quake, name, &self.site, &picture)
+        let event = tried(event).map(|news| (news, subject.warned.as_ref()));
+        watch::data(event, &subject.quake, name, &self.site, &picture)
     }
+}
+
+fn tried(event: Event) -> Option<News> {
+    (event == Event::Tsunami).then_some(News::Test)
 }
 
 async fn body<T: serde::de::DeserializeOwned>(req: &mut Request) -> Option<T> {

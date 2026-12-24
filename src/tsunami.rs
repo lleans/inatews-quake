@@ -201,6 +201,51 @@ impl Event {
     }
 }
 
+/// What BMKG says now about the tsunami of one quake.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Warned {
+    /// The newest message. If it lists no coasts or no gauges, as the closing one, they are those of the last that did.
+    pub message: TsunamiMessage,
+    pub ended: bool,
+}
+
+impl Warned {
+    fn new(event: &Event, message: &Message) -> Self {
+        let until = message.message.wib_id.as_str();
+        let earlier = || {
+            event
+                .newest_first()
+                .map(|m| &m.message)
+                .filter(|m| m.wib_id.as_str() <= until)
+        };
+        let mut out = message.message.clone();
+        if let Some(m) = earlier().find(|m| !m.zones.is_empty()) {
+            out.zones.clone_from(&m.zones);
+        }
+        if let Some(m) = earlier().find(|m| !m.gauges.is_empty()) {
+            out.gauges.clone_from(&m.gauges);
+        }
+        Self {
+            message: out,
+            ended: message.closing,
+        }
+    }
+
+    /// BMKG's worst level for a coast: 1 Waspada, 2 Siaga, 3 Awas. 0 when it lists none.
+    pub fn step(&self) -> usize {
+        let step = |zone: &TsunamiZone| match zone.level {
+            TsunamiLevel::Waspada => 1,
+            TsunamiLevel::Siaga => 2,
+            TsunamiLevel::Awas => 3,
+        };
+        self.message.zones.iter().map(step).max().unwrap_or(0)
+    }
+
+    pub fn highest(&self) -> Option<&TsunamiGauge> {
+        self.message.gauges.first()
+    }
+}
+
 /// The finished answer, ready to send.
 #[derive(Serialize, Deserialize)]
 pub struct Prepared {
@@ -266,6 +311,22 @@ impl Tsunamis {
             changed.push(id);
         }
         changed
+    }
+
+    /// The tsunami of the quake with these alert ids.
+    pub fn about(&self, wib_ids: &[String]) -> Option<Warned> {
+        let named = |e: &&Event| wib_ids.iter().any(|id| e.messages.contains_key(id));
+        let event = self.events.iter().find(named)?;
+        Some(Warned::new(event, event.newest_first().next()?))
+    }
+
+    /// The last tsunami as it was before the first measurements, to try messages with.
+    pub fn example(&self) -> Option<Warned> {
+        let time = |e: &&Event| e.newest_first().next().map(|m| m.time);
+        let event = self.events.iter().max_by_key(time)?;
+        let warnings = || event.newest_first().filter(|m| !m.closing);
+        let early = warnings().find(|m| m.message.gauges.is_empty());
+        Some(Warned::new(event, early.or_else(|| warnings().next())?))
     }
 
     /// Makes the answer again if a message changed, a quake has another id now, or a state ran out. None: `old` still

@@ -1,5 +1,5 @@
 {
-  "content": "{% if tsunami %}Tsunami message from BMKG: {{ tsunami.headline }}\n{% endif %}**M{{ mag }}** {{ place }}",
+  "content": "{% if tsunami %}**{{ tsunami.news }}**\n{{ tsunami.headline }}\n{% if tsunami.expected %}Expected: {{ tsunami.expected }}\n{% endif %}{% if tsunami.measured %}Measured: {{ tsunami.measured }}\n{% endif %}{% endif %}**M{{ mag }}** {{ place }}",
   "embeds": [{
     "title": "{{ distance }}",
     "url": "{{ url }}",

@@ -31,6 +31,7 @@ mod towns;
 mod tsunami;
 mod upstream;
 mod watch;
+mod water;
 
 use crate::error::ApiError;
 use crate::route::Route;

@@ -1,6 +1,7 @@
 use super::*;
 use crate::model::PlaceLang;
 use crate::time::parse_utc;
+use crate::water::tests::{FIRST, SECOND};
 
 fn quake(lat: f64, lon: f64, place: &str) -> Quake {
     let time = parse_utc("2026-12-22T09:30:16.535Z").unwrap();
@@ -53,7 +54,7 @@ fn pictures_of_all_kinds_of_quakes() {
         ("pole", quake(-89.9, 10.0, "")),
         ("odd", odd),
     ] {
-        let png = draw(&quake, &stations()).unwrap();
+        let png = draw(&quake, &stations(), None).unwrap();
         assert_eq!(png.get(1..4), Some(&b"PNG"[..]));
         assert!(png.len() < 300_000, "{name}: {} bytes", png.len());
         if let Ok(folder) = std::env::var("PICTURES") {
@@ -69,4 +70,68 @@ fn stations_stay_clear_of_the_words_and_of_each_other() {
     assert_eq!(all.len(), STATIONS);
     assert!(all.iter().all(|p| p.0 > 400.0 || p.1 > 230.0));
     assert!(stations_around(&Map::around(43.9, 147.6), (43.9, 147.6), &stations()).is_empty());
+}
+
+fn gauge(lat: f64, lon: f64, height: f64) -> TsunamiGauge {
+    TsunamiGauge {
+        name: "X".into(),
+        lat,
+        lon,
+        height,
+        at: None,
+    }
+}
+
+/// The tsunami off Flores of 15 August 2026, from BMKG's own maps.
+#[test]
+fn a_tsunami_with_the_sea_and_what_was_measured() {
+    let flores = quake(-8.41, 121.39, "Flores Region, Indonesia");
+    let gauges = [
+        gauge(-8.52, 121.85, 0.94),
+        gauge(-5.55, 120.2, 0.54),
+        gauge(-8.6, 122.3, 0.38),
+        gauge(-8.49, 119.87, 0.36),
+    ];
+    for (name, number, maps, gauges) in [
+        ("tsunami-first", Some("PD-1"), Some(FIRST), &[][..]),
+        ("tsunami-raised", Some("PD-2"), Some(SECOND), &[]),
+        ("tsunami-measured", Some("PD-3.2"), Some(SECOND), &gauges),
+        ("tsunami-no-map", None, None, &gauges),
+    ] {
+        let wave = Wave {
+            title: "Tsunami warning",
+            number,
+            sea: maps.map(|(height, arrival, at)| Sea::read(height, arrival, &[at]).unwrap()),
+            gauges,
+        };
+        let png = draw(&flores, &stations(), Some(&wave)).unwrap();
+        assert!(png.len() < 600_000, "{name}: {} bytes", png.len());
+        if let Ok(folder) = std::env::var("PICTURES") {
+            std::fs::write(format!("{folder}/{name}.png"), &png).unwrap();
+        }
+    }
+}
+
+#[test]
+fn the_sea_is_drawn_where_it_is_and_the_lines_stay_out_of_it() {
+    let (height, arrival, at) = FIRST;
+    let sea = Sea::read(height, arrival, &[at]).unwrap();
+    let map = Map::of_sea(&sea, at.0, at.1).unwrap();
+    let mut on = Pixmap::new(WIDTH as u32, HEIGHT as u32).unwrap();
+    on.fill(color(0x05_05_06, 1.0));
+    paint_sea(&mut on, &map, &sea);
+    let blue = |lat, lon| {
+        let (x, y) = map.near(lat, lon);
+        on.pixel(x as u32, y as u32).unwrap().blue()
+    };
+    // north of the epicentre, further out, and south of Flores where nothing rises
+    assert!(blue(-7.9, 121.4) > 120, "{}", blue(-7.9, 121.4));
+    assert!((20..90).contains(&blue(-6.5, 119.5)), "{}", blue(-6.5, 119.5));
+    assert_eq!(blue(-10.8, 121.4), 6);
+    let quake = map.near(at.0, at.1);
+    let chosen = stations_by_the_sea(&on, &map, quake, &stations());
+    assert!((5..=STATIONS).contains(&chosen.len()), "{}", chosen.len());
+    let all_north = |s: &Station| (s.lat > at.0).then(|| s.clone());
+    let north: Vec<Station> = stations().iter().filter_map(all_north).collect();
+    assert!(stations_by_the_sea(&on, &map, quake, &north).len() >= 3);
 }

@@ -18,7 +18,7 @@ const ask = async (method, path, body, key = KEY) => {
   try { json = JSON.parse(bytes); } catch { /* a picture */ }
   return { status: res.status, headers: res.headers, bytes, json, text: bytes.toString(), ms: Date.now() - t };
 };
-const put = (name, value) => fetch(`${FAKE}/${name}`, { method: 'PUT', body: JSON.stringify(value) });
+const put = (name, value) => fetch(`${FAKE}/${name}`, { method: 'PUT', body: Buffer.isBuffer(value) ? value : JSON.stringify(value) });
 const posts = async (name) => (await (await fetch(`${FAKE}/posts`)).json()).filter((p) => p.name === name);
 const until = async (test, seconds) => {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(200)) if (await test()) return true;
@@ -48,6 +48,27 @@ const quake = (id, mag, lon = '129.1', minutesAgo = 2) => put('lastQL.json', { t
   properties: { id, time: utc(Date.now() - minutesAgo * 60e3), mag: String(mag), place: 'Banda Sea', fase: '12', status: 'A', depth: '10.000000' },
   geometry: { type: 'Point', coordinates: [lon, '-7.3', 1] },
 }] });
+
+// BMKG's messages about one tsunami, as its newest alert. The maps are those of 15 August 2026, off Flores.
+const wib = (ms) => new Date(ms + 7 * 3600e3).toISOString();
+const struck = Date.now();
+async function warning(stage, { level, height, maps } = {}) {
+  const [now, at] = [wib(Date.now()), wib(struck)];
+  const id = now.slice(0, 19).replace(/\D/g, '');
+  const [day, clock] = [`${at.slice(8, 10)}-${at.slice(5, 7)}-${at.slice(0, 4)}`, `${at.slice(11, 19)} WIB`];
+  await put('datagempa.json', { status: 'Actual', info: {
+    event: 'Gempabumi', date: `${day.slice(0, 6)}${day.slice(8)}`, time: clock, point: { coordinates: '121.39,-8.41' }, magnitude: '7.7', depth: '15 Km',
+    area: '30 km TimurLaut MBAY-NAGEKEO-NTT', eventid: id, subject: `Warning Tsunami ${stage}`, headline: stage === 'PD-4' ? 'dinyatakan telah berakhir' : `Peringatan ${stage}`,
+    timesent: `${now.slice(8, 10)}/${now.slice(5, 7)}/${now.slice(0, 4)} ${now.slice(11, 19)}WIB`, ttmap: `${id}.tt.png`, sshmap: `${id}.ssh.png`,
+    wzarea: level ? [{ province: 'NTT', district: 'ENDE', level, date: day, time: clock }] : [],
+    obsarea: height ? [{ location: 'MAUROLE-ENDE', loclatitude: '-8.52', loclongitude: '121.85', height, date: day, time: clock }] : [],
+  } });
+  if (maps) await draw(id, maps);
+  return id;
+}
+async function draw(id, maps) {
+  for (const kind of ['tt', 'ssh']) await put(`${id}.${kind}.png`, readFileSync(new URL(`../samples/${maps}.${kind}.png`, import.meta.url)));
+}
 
 while (!await fetch(`${FAKE}/posts`).then(() => true, () => false)) await sleep(200);
 const week = JSON.parse(readFileSync(new URL('../samples/gempaQL.json', import.meta.url)));
@@ -145,6 +166,33 @@ try {
   const second = (await posts('hook/fine'))[1];
   check('the message does not wait long for it', second && second.at - t2 < 18000 && JSON.parse(second.body).picture === 'https://api-quake.lleans.dev/v1/quakes/bmg2027wtwo/picture.png', `${second?.at - t2} ms ${second?.body}`);
   await fetch(`${FAKE}/pictures/ok`);
+
+  console.log('a tsunami');
+  const news = '{ "news": "{{ tsunami.news }}", "expected": "{{ tsunami.expected }}", "measured": "{{ tsunami.measured }}", "picture": "{{ picture }}" }';
+  const guarded = news.replace(/\{\{ (tsunami\.\w+) \}\}/g, '{% if tsunami %}{{ $1 }}{% endif %}');
+  check('an alert for it', (await save({ ...alert([{ id: 'hook0009', address: 'https://hook.test/hook/wave', template: guarded }]), name: 'Flores', area: { kind: 'box', west: 118, south: -11, east: 124, north: -6 } }, 'alert009')).status === 200);
+  const uploads = async () => (await posts('upload')).map((p) => p.bytes);
+  const told = async (n) => { await until(async () => (await posts('hook/wave')).length >= n, 32); return (await posts('hook/wave')).map((p) => JSON.parse(p.body))[n - 1] ?? {}; };
+  const drawn = (await uploads()).length;
+  const t3 = Date.now();
+  const pd1 = await warning('PD-1', { level: 'WASPADA' });
+  await sleep(9000); // as long as BMKG takes for its maps
+  await draw(pd1, '20260815050037');
+  const one = await told(1);
+  check('the first warning, with BMKG\'s map although that came late', one.news === 'Tsunami warning' && one.expected === 'under 0.5 m' && one.measured === '' && (await uploads())[drawn] > 120000, `${(await posts('hook/wave'))[0]?.at - t3} ms ${JSON.stringify(one)} ${(await uploads()).slice(drawn)} bytes`);
+  await warning('PD-2', { level: 'SIAGA', maps: '20260815050954' });
+  const two = await told(2);
+  check('a higher level', two.news === 'Warning raised' && two.expected === '0.5–3 m' && two.picture !== one.picture && (await uploads())[drawn + 1] > 120000, JSON.stringify(two));
+  await warning('PD-3.1', { level: 'SIAGA', height: '0.36', maps: '20260815050954' });
+  const three = await told(3);
+  check('the first measurement', three.news === 'Measured at the coast' && three.measured === '0.36 m at Maurole-Ende', JSON.stringify(three));
+  await warning('PD-3.2', { level: 'SIAGA', height: '0.4', maps: '20260815050954' });
+  await sleep(12000);
+  check('hardly higher is not told', (await posts('hook/wave')).length === 3);
+  await warning('PD-4');
+  const last = await told(4);
+  check('the end', last.news === 'Warning ended' && last.measured === '0.40 m at Maurole-Ende', JSON.stringify(last));
+  await ask('DELETE', '/v1/watchdog/alert009');
 
   console.log('changes');
   const renamed = await save(alert([{ id: 'hook0001', template: mine }, hook(4, 'moves')], { name: 'Banda 2' }));
