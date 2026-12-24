@@ -94,7 +94,9 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
   public-domain coastline and towns in `src/picture` (made by `tools/picture-data.py`) and the Inter font. They are kept
   at [qu.ax](https://qu.ax), a free file host, and `/picture.png` leads there. While that host is down or refuses, the
   API sends the picture itself. Readers can cause at most 60 uploads an hour.
-- **A tsunami's picture** also shows how high the sea may rise, from the two maps BMKG publishes some 10 s after a
+- **The 3 days before** a quake are on its picture as small dots, the older the fainter (the steps are those of the
+  website's map). A quake whose days before we do not know in full, or older than 4 weeks, is shown without.
+- **A tsunami's picture** has no such dots, but shows how high the sea may rise, from the two maps BMKG publishes some 10 s after a
   warning (`src/water.rs` reads them as the website does; `SEAS=<folder> cargo test seas` compares the two), BMKG's
   number of the warning (PD-1, PD-2, ...), and the measured heights once there are any. Without readable maps it is a picture of the quake with the warning as its title.
 

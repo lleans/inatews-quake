@@ -11,6 +11,7 @@ use tiny_skia::{
 use ttf_parser::{Face, OutlineBuilder};
 
 use crate::model::{Quake, Station, TsunamiGauge};
+use crate::time::{DAY, HOUR, Ms};
 use crate::towns::{km, nearest};
 use crate::watch::{EXPECTED, depth_text, place_name, wib_text};
 use crate::water::{self, HALF, Sea, THREE};
@@ -361,6 +362,50 @@ fn stations_by_the_sea(on: &Pixmap, map: &Map, quake: (f32, f32), stations: &[St
     chosen.into_iter().map(|s| s.at).collect()
 }
 
+// ---- the quakes before it ----
+
+/// How far back they go.
+pub const BEFORE: Ms = 3 * DAY;
+/// The older, the fainter, in the steps of the website's map (`web/app/lib/age.ts`).
+const AGES: [(Ms, f32); 3] = [(HOUR, 0.95), (DAY, 0.65), (BEFORE, 0.42)];
+
+/// A dot grows with the magnitude, exactly as on the website's map (`radius` in quakeMap.ts), also the one
+/// that the picture is about.
+fn dot_size(mag: Option<f64>) -> f32 {
+    (3.0 + mag.unwrap_or(0.0).max(0.0).powf(1.6) * 0.62) as f32
+}
+
+/// Draws them as small dots, coloured by depth as on the website.
+fn draw_before(on: &mut Pixmap, map: &Map, quake: &Quake, before: &[Quake]) {
+    let mut shown: Vec<(&Quake, (f32, f32))> = before
+        .iter()
+        .map(|q| (q, map.near(q.lat, q.lon)))
+        .filter(|(_, (x, y))| (0.0..WIDTH).contains(x) && (0.0..HEIGHT).contains(y))
+        .collect();
+    // the newest on top
+    shown.sort_by_key(|(q, _)| q.time);
+    for (q, (x, y)) in &shown {
+        let strength = AGES
+            .iter()
+            .find(|(until, _)| quake.time - q.time < *until)
+            .map_or(0.0, |(_, strength)| *strength);
+        let rgb = match q.depth.unwrap_or(0.0) {
+            d if d < 70.0 => 0xff_cb_70,
+            d if d <= 300.0 => 0xc3_83_23,
+            _ => 0x7a_4c_17,
+        };
+        if let Some(dot) = PathBuilder::from_circle(*x, *y, dot_size(q.mag)) {
+            on.fill_path(
+                &dot,
+                &paint(rgb, strength),
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+        }
+    }
+}
+
 fn rounded(x: f32, y: f32, width: f32, height: f32, r: f32) -> Option<Path> {
     // how far a curve's handles stand from the corner to look round
     let k = r * 0.448;
@@ -384,7 +429,7 @@ fn draw_gauges(on: &mut Pixmap, map: &Map, quake: (f32, f32), gauges: &[TsunamiG
     let plain = Transform::identity();
     let around = |(x, y): (f32, f32), r: f32| [x - r, y - r, x + r, y + r];
     let places: Vec<(f32, f32)> = gauges.iter().map(|g| map.near(g.lat, g.lon)).collect();
-    let mut taken = vec![around(quake, 20.0)];
+    let mut taken = vec![around(quake, 24.0)];
     taken.extend(places.iter().map(|&at| around(at, 8.0)));
     for &(x, y) in &places {
         if let Some(dot) = PathBuilder::from_circle(x, y, 6.0) {
@@ -579,7 +624,7 @@ impl Font {
 
 // ---- the picture ----
 
-pub fn draw(quake: &Quake, stations: &[Station], wave: Option<&Wave>) -> Option<Vec<u8>> {
+pub fn draw(quake: &Quake, before: &[Quake], stations: &[Station], wave: Option<&Wave>) -> Option<Vec<u8>> {
     let sea = wave.and_then(|w| w.sea.as_ref());
     let (map, sea) = sea
         .and_then(|sea| Some((Map::of_sea(sea, quake.lat, quake.lon)?, Some(sea))))
@@ -599,6 +644,10 @@ pub fn draw(quake: &Quake, stations: &[Station], wave: Option<&Wave>) -> Option<
             ..Stroke::default()
         };
         on.stroke_path(&coast, &paint(0x54_56_5e, 1.0), &line, plain, None);
+    }
+    // a tsunami's picture has enough to say
+    if wave.is_none() {
+        draw_before(&mut on, &map, quake, before);
     }
     let points = match sea {
         Some(_) if gauges.is_empty() => stations_by_the_sea(&on, &map, at, stations),
@@ -649,13 +698,16 @@ pub fn draw(quake: &Quake, stations: &[Station], wave: Option<&Wave>) -> Option<
         on.fill_path(&mark, &paint(0x0b_0b_0d, 1.0), FillRule::Winding, plain, None);
         on.stroke_path(&mark, &paint(0xe4_e4_e7, 1.0), &edge, plain, None);
     }
-    let dot = PathBuilder::from_circle(at.0, at.1, 14.0)?;
+    let size = dot_size(quake.mag);
+    let dot = PathBuilder::from_circle(at.0, at.1, size)?;
+    // around it, so that the ring takes nothing from its size
+    let ring = PathBuilder::from_circle(at.0, at.1, size + 1.5)?;
     on.fill_path(&dot, &paint(0xf5_c6_6b, 1.0), FillRule::Winding, plain, None);
     on.stroke_path(
-        &dot,
+        &ring,
         &paint(0xff_ff_ff, 1.0),
         &Stroke {
-            width: 4.0,
+            width: 3.0,
             ..Stroke::default()
         },
         plain,

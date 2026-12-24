@@ -32,7 +32,7 @@ use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND, parse_wib_id};
 use crate::tsunami::{Message, Prepared, Tsunamis, Warning};
 use crate::upstream::{self, Polled};
 use crate::watch::Watchdog;
-use crate::{detail, files, gfz, month, respond};
+use crate::{detail, files, gfz, month, picture, respond};
 
 mod watchdog;
 
@@ -759,13 +759,7 @@ impl Hub {
         let now = crate::now();
         let source = self.with_poller(|p| p.status(now));
         let since = now - Ms::from(hours) * HOUR;
-        let mut days = Vec::new();
-        for key in month::needed(since, min_mag, now) {
-            days.extend(self.load_day(&key).await.map_err(|why| {
-                worker::console_error!("{key}: {why}");
-                ApiError::Internal
-            })?);
-        }
+        let days = self.stored_days(since, min_mag, now).await?;
         self.with_catalog(|c| {
             let mut quakes = c.list(since, min_mag);
             let older = month::older(&days, &quakes, since, min_mag);
@@ -783,6 +777,41 @@ impl Hub {
                 },
                 0,
             )
+        })
+    }
+
+    /// What a list needs besides the catalogue.
+    async fn stored_days(
+        &self,
+        since: Ms,
+        min_mag: f64,
+        now: Ms,
+    ) -> std::result::Result<Vec<Archived>, ApiError> {
+        let mut days = Vec::new();
+        for key in month::needed(since, min_mag, now) {
+            days.extend(self.load_day(&key).await.map_err(|why| {
+                worker::console_error!("{key}: {why}");
+                ApiError::Internal
+            })?);
+        }
+        Ok(days)
+    }
+
+    /// The quakes of the last days before this one. None when we do not know them all: a few would look like a quiet time.
+    async fn days_before(&self, quake: &Quake) -> Vec<Quake> {
+        let (now, since) = (crate::now(), quake.time - picture::BEFORE);
+        let known = self.with_catalog(|c| c.all_since().map(|t| t.max(now - month::KEEP_SMALL)));
+        if known.is_none_or(|known| known > since) {
+            return Vec::new();
+        }
+        let Ok(days) = self.stored_days(since, 0.0, now).await else {
+            return Vec::new();
+        };
+        self.with_catalog(|c| {
+            let listed = c.list(since, 0.0);
+            let older = month::older(&days, &listed, since, 0.0);
+            let all = listed.into_iter().cloned().chain(older);
+            all.filter(|q| q.time < quake.time && q.id != quake.id).collect()
         })
     }
 

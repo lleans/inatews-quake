@@ -100,8 +100,9 @@ paths:
       operationId: getPicture
       summary: A map of the quake with its figures, for messages and link previews
       description: |
-        1200 x 630: the magnitude, place, nearest town, time and depth, on a map with the nearest seismic stations.
-        With a tsunami warning also its number (PD-1, PD-2, ...), the highest sea level in BMKG's model, and the
+        1200 x 630: the magnitude, place, nearest town, time and depth, on a map with the nearest seismic stations and,
+        as small dots, the quakes of the 3 days before: the older, the fainter.
+        With a tsunami warning, instead of those dots, its number (PD-1, PD-2, ...), the highest sea level in BMKG's model, and the
         heights measured at the coast.
         Usually this leads to a copy at a file host. A revised quake gets a new picture.
       parameters: [{ $ref: "#/components/parameters/QuakeId" }]

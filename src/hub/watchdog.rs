@@ -90,6 +90,8 @@ impl Subject {
         }
         if quake.tsunami.is_some() {
             out.push_str(&format!(" {} {:?}", self.title(), self.number()));
+        } else {
+            out.push_str(" and 3 days before");
         }
         out
     }
@@ -312,7 +314,11 @@ impl Hub {
             sea,
             gauges: subject.warned.as_ref().map_or(&[], |w| &w.message.gauges),
         });
-        picture::draw(&subject.quake, &stations, wave.as_ref())
+        let before = match wave {
+            Some(_) => Vec::new(),
+            None => self.days_before(&subject.quake).await,
+        };
+        picture::draw(&subject.quake, &before, &stations, wave.as_ref())
     }
 
     /// Draws and uploads once, however many ask. The answer's body is the address.

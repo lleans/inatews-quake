@@ -54,7 +54,7 @@ fn pictures_of_all_kinds_of_quakes() {
         ("pole", quake(-89.9, 10.0, "")),
         ("odd", odd),
     ] {
-        let png = draw(&quake, &stations(), None).unwrap();
+        let png = draw(&quake, &[], &stations(), None).unwrap();
         assert_eq!(png.get(1..4), Some(&b"PNG"[..]));
         assert!(png.len() < 300_000, "{name}: {} bytes", png.len());
         if let Ok(folder) = std::env::var("PICTURES") {
@@ -104,7 +104,7 @@ fn a_tsunami_with_the_sea_and_what_was_measured() {
             sea: maps.map(|(height, arrival, at)| Sea::read(height, arrival, &[at]).unwrap()),
             gauges,
         };
-        let png = draw(&flores, &stations(), Some(&wave)).unwrap();
+        let png = draw(&flores, &[], &stations(), Some(&wave)).unwrap();
         assert!(png.len() < 600_000, "{name}: {} bytes", png.len());
         if let Ok(folder) = std::env::var("PICTURES") {
             std::fs::write(format!("{folder}/{name}.png"), &png).unwrap();
@@ -134,4 +134,48 @@ fn the_sea_is_drawn_where_it_is_and_the_lines_stay_out_of_it() {
     let all_north = |s: &Station| (s.lat > at.0).then(|| s.clone());
     let north: Vec<Station> = stations().iter().filter_map(all_north).collect();
     assert!(stations_by_the_sea(&on, &map, quake, &north).len() >= 3);
+}
+
+/// From BMKG's own list of one week.
+#[test]
+fn the_quakes_of_the_days_before() {
+    let list = crate::feeds::quake_list(include_bytes!("../../tests/samples/gempaQL.json")).unwrap();
+    let week: Vec<Quake> = list
+        .into_iter()
+        .map(|q| Quake {
+            time: q.time,
+            depth: q.depth,
+            mag: q.mag,
+            ..quake(q.lat, q.lon, "")
+        })
+        .collect();
+    let mut newest = quake(-7.309, 129.14, "Banda Sea");
+    newest.time = week.iter().map(|q| q.time).max().unwrap() + 5 * 60_000;
+    let (days, older): (Vec<Quake>, Vec<Quake>) =
+        week.into_iter().partition(|q| newest.time - q.time < BEFORE);
+    let bare = draw(&newest, &[], &stations(), None).unwrap();
+    let png = draw(&newest, &days, &stations(), None).unwrap();
+    assert!(png.len() < 300_000 && png != bare, "{} bytes", png.len());
+    assert!(!older.is_empty() && draw(&newest, &older, &stations(), None).unwrap() == bare);
+    if let Ok(folder) = std::env::var("PICTURES") {
+        std::fs::write(format!("{folder}/days-banda.png"), &png).unwrap();
+        for (name, lat, lon, mag) in [
+            ("days-flores", -8.41, 121.39, 2.3),
+            ("days-sunda", -6.26, 104.2, 6.4),
+            ("days-sulawesi", -1.1, 120.4, 4.0),
+        ] {
+            let (time, mag) = (newest.time, Some(mag));
+            let png = draw(
+                &Quake {
+                    time,
+                    mag,
+                    ..quake(lat, lon, "Test")
+                },
+                &days,
+                &stations(),
+                None,
+            );
+            std::fs::write(format!("{folder}/{name}.png"), png.unwrap()).unwrap();
+        }
+    }
 }
