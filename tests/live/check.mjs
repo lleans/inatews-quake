@@ -1,4 +1,4 @@
-// End-to-end checks of the built Worker against fake-bmkg.mjs. Started by `test.sh live`, takes about 10 minutes.
+// End-to-end checks of the built Worker against fake-bmkg.mjs. Started by `test.sh live`, takes about 7 minutes.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -29,7 +29,7 @@ async function start() {
   throw new Error(`the Worker did not start:\n${log.slice(-3000)}`);
 }
 async function stop() {
-  process.kill(-worker.pid, 'SIGKILL');
+  try { process.kill(-worker.pid, 'SIGKILL'); } catch { /* it has ended by itself, and its log says why */ }
   await sleep(1500);
 }
 
@@ -68,6 +68,9 @@ const shift = Date.now() - 3600e3 - Math.max(...week.features.map(parse));
 for (const f of week.features) f.properties.time = utc(parse(f) + shift);
 await put('gempaQL.json', week);
 await put('lastQL.json', collection([week.features.reduce((a, b) => (parse(a) > parse(b) ? a : b))]));
+// a history counts only when its times are those of the quake
+const history = readFileSync(new URL('../samples/history.bmg2026yrvr.txt', import.meta.url), 'utf8');
+await put('history.bmg2026yrvr.txt', history.replace(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/gm, (at) => utc(Date.parse(`${at.replace(' ', 'T')}Z`) + shift).slice(0, 19)));
 
 try {
   console.log('start and list');
@@ -101,6 +104,18 @@ try {
   check('a revision lists what changed', ['mag', 'reviewed'].every((k) => update?.changed.includes(k)), String(update?.changed));
   page.ws.send('ping');
   check('ping is answered', Boolean(await page.next((m) => m === 'pong', 3)));
+
+  console.log('arrival times');
+  const arrivals = async (id) => JSON.stringify((await get(`/v1/quakes/${id}/arrivals`)).body);
+  const gone = await arrivals('bmg2027tstf');
+  check('an address of GFZ that is gone is an error, not "none"', gone.includes('"error"'), gone);
+  const struck = Date.parse(page.messages.find((m) => m.quake?.id === 'bmg2027tstc').quake.time);
+  const second = (n) => `<time><value>${new Date(struck + n * 1000).toISOString()}</value></time>`;
+  await put('fdsnws/event/1/query', `<q:quakeml xmlns="http://quakeml.org/xmlns/bed/1.2" xmlns:q="http://quakeml.org/xmlns/quakeml/1.2"><eventParameters>
+    <event publicID="smi:gfz/gfz2027test"><pick publicID="p1">${second(20)}<waveformID networkCode="GE" stationCode="MMRI"/></pick>
+    <origin>${second(0)}<arrival><pickID>p1</pickID><phase>P</phase></arrival></origin></event></eventParameters></q:quakeml>`);
+  const times = await arrivals('bmg2027tstc');
+  check('GFZ has one of a station', times.includes('"found"') && times.includes('"MMRI"'), times);
 
   console.log('one round of requests for many readers');
   const before = await requests();
@@ -234,6 +249,11 @@ try {
   await mode('rubbish');
   const late = await page.next((m) => m.type === 'status' && m.source.state === 'late', 45);
   check('late after 30 s without a good answer', Boolean(late), late ? `${Math.round((late.at - Date.parse(late.source.lastOkAt)) / 1000)} s` : '');
+  const gfz = async () => (await requests())['fdsnws/event/1/query'];
+  const askedGfz = await gfz();
+  const page1 = [await arrivals('bmg2027tstd'), await arrivals('bmg2027tstc')];
+  check('a page of GFZ that is no answer is an error, not "none"', page1[0].includes('"error"'), page1[0]);
+  check('and the times it gave before stay', page1[1] === times && await gfz() === askedGfz + 2, page1[1]);
   await mode('hang');
   await sleep(6000);
   const slow = await get('/v1/quakes');
@@ -245,7 +265,8 @@ try {
   check('health says so', health.body.ok === false && health.body.source.state === 'down' && health.body.clients === 1);
   const partial = await get('/v1/quakes/bmg2027tstc');
   check('a detail without files says it is incomplete', partial.status === 200 && partial.body.incomplete === true);
-  check('GFZ failing is an error, not "none"', (await get('/v1/quakes/bmg2027tstc/arrivals')).body.state === 'error');
+  check('GFZ failing is an error, not "none"', (await arrivals('bmg2027tste')).includes('"error"'));
+  check('and again the times stay', await arrivals('bmg2027tstc') === times && await gfz() === askedGfz + 4);
 
   console.log('restart while BMKG is down');
   const kept = (await get('/v1/quakes')).body;

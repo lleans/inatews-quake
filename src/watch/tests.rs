@@ -26,6 +26,7 @@ fn quake(id: &str, mag: Option<f64>) -> Quake {
         tsunami: None,
         first_seen: NOW,
         updated_at: NOW,
+        revised: false,
     }
 }
 
@@ -230,6 +231,79 @@ fn one_message_per_quake_and_one_more_for_a_tsunami() {
     assert_eq!(events(&dog), [Event::Tsunami]);
 }
 
+/// bmg2026ysyi and bmg2026ysyh, 0.1 s and 1 km apart. Nothing in BMKG's files joins them.
+#[test]
+fn a_quake_that_the_list_has_under_two_ids_is_told_once() {
+    let mut twice = crate::feeds::quake_list(include_bytes!("../../tests/samples/gempaQL.json")).unwrap();
+    twice.retain(|q| ["bmg2026ysyi", "bmg2026ysyh"].contains(&q.id.as_str()));
+    let now = twice[1].time + 2 * MINUTE;
+    let whole = json!({ "kind": "box", "west": 90, "south": -15, "east": 145, "north": 10 });
+    let alert = wanted(|w| (w["area"], w["minMag"]) = (whole, 2.into()));
+    let mut dog = Watchdog::default();
+    dog.put("watch001", alert, &[sample()], now - HOUR).unwrap();
+    let (mut together, mut catalog) = (dog.clone(), Catalog::default());
+    // one after the other, with a restart between
+    catalog.add_quakes(QuakeSource::Newest, vec![twice[0].clone()], 1, now);
+    assert!(dog.look(catalog.list(0, 0.0), silent, now));
+    let mut dog: Watchdog = serde_json::from_str(&serde_json::to_string(&dog).unwrap()).unwrap();
+    catalog.add_quakes(QuakeSource::Newest, twice, 2, now + MINUTE);
+    assert_eq!(catalog.list(0, 0.0).len(), 2);
+    assert!(!dog.look(catalog.list(0, 0.0), silent, now + MINUTE));
+    // both at once
+    assert!(together.look(catalog.list(0, 0.0), silent, now + MINUTE));
+    assert_eq!((dog.tasks.len(), together.tasks.len()), (1, 1));
+}
+
+#[test]
+fn how_near_and_how_strong_a_second_entry_may_be() {
+    let told = quake("bmg2026aaaa", Some(5.0));
+    let tells = |change: &dyn Fn(&mut Quake)| {
+        let mut dog = dog();
+        assert!(dog.look([&told], silent, NOW));
+        let mut other = quake("bmg2026bbbb", Some(5.0));
+        change(&mut other);
+        dog.look([&told, &other], silent, NOW + 1)
+    };
+    // 49 km, and 51
+    assert!(!tells(
+        &|q| (q.lat, q.time) = (told.lat + 0.44, told.time + 10 * SECOND)
+    ));
+    assert!(!tells(&|q| q.time = told.time - 10 * SECOND));
+    assert!(tells(&|q| q.lat = told.lat + 0.46));
+    assert!(tells(&|q| q.time = told.time + 10 * SECOND + 1));
+    assert!(tells(&|q| q.time = told.time - 10 * SECOND - 1));
+    // so much stronger is news, whatever it is, and so is a warning
+    assert!(!tells(&|q| q.mag = Some(5.9)));
+    assert!(tells(&|q| q.mag = Some(6.0)));
+    assert!(tells(&|q| q.tsunami = tsunami_of("h", false)));
+}
+
+#[test]
+fn a_second_entry_is_compared_with_where_the_first_is_by_now() {
+    let mut first = quake("bmg2026aaaa", Some(7.2));
+    let mut dog = dog();
+    assert!(dog.look([&first], silent, NOW));
+    // BMKG's first solution was 90 km and 14 s off
+    (first.lat, first.time) = (first.lat + 0.8, first.time + 14 * SECOND);
+    revise(&mut first, 8.2, NOW + MINUTE);
+    assert!(!dog.look([&first], silent, NOW + MINUTE));
+    let mut second = Quake {
+        id: "bmg2026bbbb".into(),
+        mag: None,
+        ..first.clone()
+    };
+    assert!(!dog.look([&first, &second], silent, NOW + MINUTE));
+    let mut same = dog.clone();
+    second.mag = Some(8.1);
+    assert!(!same.look([&first, &second], silent, NOW + 2 * MINUTE));
+    // it is that quake now, whatever becomes of it
+    (second.lat, second.mag) = (second.lat - 1.6, Some(8.8));
+    assert!(!same.look([&second], silent, NOW + 3 * MINUTE));
+    // the message was about an M7.2
+    (second.lat, second.mag) = (first.lat, Some(8.2));
+    assert!(dog.look([&first, &second], silent, NOW + 2 * MINUTE));
+}
+
 #[test]
 fn a_tsunami_is_followed_until_it_ends() {
     use TsunamiLevel::{Awas, Siaga, Waspada};
@@ -291,7 +365,7 @@ fn a_warning_in_force_is_told_however_late_the_quake_or_the_alert_came() {
     // a warning that is over is none, and does not turn the old quake into a new one
     assert_eq!(told(&|q| q.tsunami = tsunami_of("h", true)), None);
     assert_eq!(told(&|q| q.tsunami = None), None);
-    assert_eq!(told(&|q| q.mag = Some(3.9)), None);
+    assert_eq!(told(&|q| q.mag = Some(3.7)), None);
     assert_eq!(told(&|q| q.lon = 111.0), None);
     assert_eq!(told(&|q| q.time = NOW - 25 * HOUR), None);
 }
@@ -347,10 +421,11 @@ fn a_tsunami_is_told_once_when_the_list_has_its_quake_twice() {
         let tasks = std::mem::take(&mut dog.tasks);
         tasks.into_iter().map(|t| (t.news, t.quake)).collect::<Vec<_>>()
     };
-    // both were told as quakes before the warning
+    // both were told as quakes before the warning, as they were far apart then
     let (mut before, mut after) = (old.clone(), new.clone());
     (before.tsunami, after.tsunami) = (None, None);
     (before.wib_ids, after.wib_ids) = (Vec::new(), Vec::new());
+    before.lat -= 1.0;
     assert_eq!(said(&[&before, &after], &silent).len(), 2);
 
     use TsunamiLevel::{Siaga, Waspada};
@@ -451,7 +526,8 @@ fn what_still_waits_gives_way_to_newer_news() {
     let two = wanted(|w| w["hooks"] = json!([hook(BROKEN), hook(FINE)]));
     dog.put("watch001", two, &[sample()], NOW - HOUR).unwrap();
     let mut q = quake("bmg2026aaaa", Some(7.0));
-    let other = quake("bmg2026bbbb", Some(5.0));
+    let mut other = quake("bmg2026bbbb", Some(5.0));
+    other.time -= MINUTE;
     let waiting = |dog: &Watchdog| -> Vec<(String, String, News)> {
         let tasks = dog.tasks.iter();
         tasks.map(|t| (t.hook.clone(), t.quake.clone(), t.news)).collect()
@@ -512,6 +588,7 @@ fn a_warning_goes_before_the_other_quakes() {
     let mut quakes: Vec<Quake> = (0..20)
         .map(|i| quake(&format!("bmg2026aa{i}"), Some(5.0)))
         .collect();
+    (0..).zip(&mut quakes).for_each(|(i, q)| q.time -= i * MINUTE);
     let mut main = quake("bmg2026zzzz", Some(7.6));
     (main.time, main.tsunami) = (NOW - 40 * MINUTE, tsunami_of("h", false));
     quakes.push(main);
@@ -564,7 +641,7 @@ fn only_new_quakes_in_the_area_that_are_strong_enough() {
         dog().look([&q], silent, NOW)
     };
     assert!(tells(&|_| ()));
-    assert!(!tells(&|q| q.mag = Some(3.9)));
+    assert!(!tells(&|q| q.mag = Some(3.7)));
     assert!(!tells(&|q| q.mag = None));
     assert!(!tells(&|q| q.lon = 111.0));
     assert!(!tells(&|q| q.time = NOW - 31 * MINUTE));
@@ -577,6 +654,50 @@ fn only_new_quakes_in_the_area_that_are_strong_enough() {
     assert!(!dog.look([&q], silent, NOW));
     q.mag = Some(4.4);
     assert!(dog.look([&q], silent, NOW));
+}
+
+/// Off Java on 25 December 2026 (bmg2026zeyz): BMKG's first value was just below the alert's minimum, and its revision
+/// came 17 minutes after the quake.
+#[test]
+fn a_first_value_just_below_the_minimum_is_told_at_the_first_look() {
+    let ends_at = |last: f64| {
+        let mut dog = dog(); // from M4
+        let mut q = quake("bmg2026zeyz", Some(3.9));
+        q.time = NOW - 2 * MINUTE;
+        let mut news = vec![dog.look([&q], silent, NOW)];
+        (q.mag, q.revised) = (Some(last), true);
+        news.extend([15, 16, 60].map(|minutes| dog.look([&q], silent, NOW + minutes * MINUTE)));
+        assert_eq!(events(&dog), [Event::Quake]);
+        news
+    };
+    assert_eq!(ends_at(4.1), [true, false, false, false]);
+    assert_eq!(
+        ends_at(3.6),
+        [true, false, false, false],
+        "it ends below the minimum"
+    );
+}
+
+#[test]
+fn only_the_first_value_counts_from_below_the_minimum_at_every_step() {
+    let margin = (EARLY * 10.0).round() as i32;
+    // in tenths: the slider's steps from 2.0 to 7.0, and one that is no step
+    for min in (4..=14).map(|half| half * 5).chain([42]) {
+        let told = |tenths: i32, revised| {
+            // as BMKG writes it
+            let value = |tenths: i32| format!("{}.{}", tenths / 10, tenths % 10).parse::<f64>().unwrap();
+            let mut dog = Watchdog::default();
+            let alert = wanted(|w| w["minMag"] = value(min).into());
+            dog.put("watch001", alert, &[sample()], NOW - HOUR).unwrap();
+            let mut q = quake("bmg2026aaaa", Some(value(tenths)));
+            q.revised = revised;
+            dog.look([&q], silent, NOW)
+        };
+        assert!(told(min - margin, false), "first value, {min} tenths");
+        assert!(!told(min - margin - 1, false), "first value, {min} tenths");
+        assert!(told(min, true), "revised, {min} tenths");
+        assert!(!told(min - 1, true), "revised, {min} tenths");
+    }
 }
 
 #[test]
@@ -778,8 +899,376 @@ fn what_is_refused() {
 fn it_survives_storage() {
     let mut dog = dog();
     dog.look([&quake("bmg2026aaaa", Some(5.0))], silent, NOW);
+    let dogs = [dog, posted(&quake("bmg2026aaaa", Some(5.0)))];
+    for dog in dogs {
+        let stored = serde_json::to_string(&dog).unwrap();
+        assert_eq!(serde_json::from_str::<Watchdog>(&stored).unwrap(), dog);
+    }
+}
+
+#[test]
+fn what_was_stored_before_messages_were_edited_still_loads() {
+    let stored = json!({
+        "watches": [{
+            "id": "watch001", "name": "Home", "area": { "kind": "near", "lat": -6.2, "lon": 106.8 },
+            "minMag": 3.5, "on": true, "since": NOW - DAY, "hooks": [{
+                "id": "hook0001", "address": "https://discord.com/api/webhooks/1/x", "template": "{}",
+                "last": { "at": "2026-12-25T11:50:22.000Z", "ok": true, "note": "status 204" },
+            }],
+        }],
+        "told": [{ "watch": "watch001", "ids": ["bmg2026aaaa"], "at": NOW, "tsunami": false,
+            "step": 0, "highest": 0.0, "ended": false }],
+        "tasks": [{ "watch": "watch001", "hook": "hook0001", "quake": "bmg2026aaaa", "event": "quake",
+            "news": "first", "tries": 1, "at": NOW }],
+    });
+    let mut dog: Watchdog = serde_json::from_value(stored.clone()).unwrap();
     assert_eq!(
-        serde_json::from_str::<Watchdog>(&serde_json::to_string(&dog).unwrap()).unwrap(),
-        dog
+        serde_json::to_value(&dog).unwrap(),
+        stored,
+        "nothing to add while no message is followed"
     );
+    // it has no id of what was sent, so that stays as it is
+    let mut q = quake("bmg2026aaaa", Some(5.0));
+    revise(&mut q, 4.6, NOW);
+    assert!(!dog.follows(NOW) && dog.edits(&[&q], SITE, NOW + HOUR).is_empty());
+    assert!(!dog.look([&q], silent, NOW));
+    // nor its place, so that another one there is news
+    q.id = "bmg2026bbbb".into();
+    assert!(dog.look([&q], silent, NOW));
+}
+
+// ---- edits ----
+
+const SITE: &str = "https://site.example";
+
+fn sent(ok: bool) -> Sent {
+    Sent {
+        at: Some(NOW),
+        ok,
+        note: String::new(),
+    }
+}
+
+impl Watchdog {
+    /// As long as BMKG has published no list of stations.
+    fn edits(&mut self, quakes: &[&Quake], site: &str, now: Ms) -> Vec<Edit> {
+        self.outdated(quakes, |_| None, site, now)
+    }
+}
+
+/// Discord takes all that is due. The id is that of the quake, for the tests.
+fn post(dog: &mut Watchdog, quakes: &[&Quake], now: Ms) {
+    for task in dog.due(now) {
+        let watch = dog.get(&task.watch).unwrap().clone();
+        let hook = watch.hooks.iter().find(|h| h.id == task.hook).unwrap();
+        let quake = quakes.iter().find(|q| q.id == task.quake).unwrap();
+        let says = says(hook, quake, &watch.name, SITE, None);
+        let id = format!("at {}", quake.id);
+        dog.posted(&task, &hook.address, id, says, stamp(quake, None), now);
+        dog.done(&task, sent(true), false, now);
+    }
+}
+
+/// An alert that told Discord of this quake just now.
+fn posted(quake: &Quake) -> Watchdog {
+    let mut dog = dog();
+    assert!(dog.look([quake], silent, NOW));
+    post(&mut dog, &[quake], NOW);
+    assert!(dog.tasks.is_empty() && dog.follows(NOW));
+    dog
+}
+
+fn revise(quake: &mut Quake, mag: f64, now: Ms) {
+    (quake.mag, quake.updated_at, quake.revised) = (Some(mag), now, true);
+}
+
+#[test]
+fn a_message_follows_what_bmkg_revises() {
+    let mut q = quake("bmg2026aaaa", Some(5.0));
+    let mut dog = posted(&q);
+    assert!(dog.edits(&[&q], SITE, NOW + HOUR).is_empty(), "nothing is new");
+    revise(&mut q, 4.6, NOW + 20 * SECOND);
+    assert!(dog.edits(&[&q], SITE, NOW + 59 * SECOND).is_empty(), "too soon");
+    let now = NOW + MINUTE;
+    let edit = dog.edits(&[&q], SITE, now).pop().unwrap();
+    assert_eq!((edit.id.as_str(), edit.quake.mag), ("at bmg2026aaaa", Some(4.6)));
+    assert_eq!((edit.hook.id.as_str(), edit.name.as_str()), ("hook0001", "Home"));
+    dog.edited(&edit, Some(200), now);
+    assert!(dog.edits(&[&q], SITE, now + HOUR).is_empty(), "said");
+    revise(&mut q, 4.7, now + 10 * SECOND);
+    assert!(
+        dog.edits(&[&q], SITE, now + 59 * SECOND).is_empty(),
+        "too soon again"
+    );
+    let edit = dog.edits(&[&q], SITE, now + MINUTE).pop().unwrap();
+    dog.edited(&edit, Some(200), now + MINUTE);
+    // the message shows nothing of this
+    (q.phases, q.updated_at) = (Some(40), now + HOUR);
+    assert!(dog.edits(&[&q], SITE, now + HOUR).is_empty());
+    // below the minimum, and listed under another id
+    revise(&mut q, 3.2, now + 2 * HOUR);
+    (q.id, q.wib_ids) = ("bmg2026bbbb".into(), vec!["bmg2026aaaa".into()]);
+    let edits = dog.edits(&[&q], SITE, now + 2 * HOUR);
+    assert_eq!((edits.len(), edits[0].quake.mag), (1, Some(3.2)));
+    assert!(!dog.look([&q], silent, now + 2 * HOUR), "never a second message");
+}
+
+#[test]
+fn a_message_with_a_picture_gets_the_stations_that_bmkg_names() {
+    let mut q = quake("bmg2026aaaa", Some(5.0));
+    let mut dog = dog();
+    let text = |w: &mut Value| w["hooks"][0]["template"] = "[\"M{{ mag }}\"]".into();
+    dog.put("withouta", wanted(text), &[sample()], NOW - HOUR)
+        .unwrap();
+    assert!(dog.look([&q], silent, NOW));
+    post(&mut dog, &[&q], NOW);
+    let mut edited = |q: &Quake, version: i64, now: Ms| {
+        let edits = dog.outdated(&[q], |_| Some(version), SITE, now);
+        edits.iter().for_each(|edit| dog.edited(edit, Some(200), now));
+        let mut watches: Vec<String> = edits.into_iter().map(|e| e.watch).collect();
+        watches.sort();
+        watches
+    };
+    // a version is the time of the upload in microseconds
+    let list = NOW * 1000;
+    assert_eq!(edited(&q, list, NOW + HOUR), ["watch001"]);
+    assert!(
+        edited(&q, list, NOW + 2 * HOUR).is_empty(),
+        "it is on the picture"
+    );
+    assert_eq!(edited(&q, list + 1, NOW + 2 * HOUR), ["watch001"], "corrected");
+    revise(&mut q, 5.1, NOW + 3 * HOUR);
+    assert_eq!(edited(&q, list + 1, NOW + 3 * HOUR), ["watch001", "withouta"]);
+    assert!(edited(&q, list + 1, NOW + 4 * HOUR).is_empty());
+}
+
+#[test]
+fn a_message_that_was_sent_after_the_list_has_its_stations_already() {
+    let q = quake("bmg2026aaaa", Some(5.0));
+    let mut dog = dog();
+    assert!(dog.look([&q], silent, NOW));
+    let task = dog.due(NOW).pop().unwrap();
+    let hook = dog.get("watch001").unwrap().hooks[0].clone();
+    let says = says(&hook, &q, "Home", SITE, Some(7));
+    dog.posted(&task, &hook.address, "77".into(), says, stamp(&q, Some(7)), NOW);
+    let mut edits = |version: i64| dog.outdated(&[&q], |_| Some(version), SITE, NOW + HOUR).len();
+    assert_eq!([edits(7), edits(8)], [0, 1]);
+}
+
+#[test]
+fn a_message_is_followed_for_two_days() {
+    let mut q = quake("bmg2026aaaa", Some(5.0));
+    let mut dog = posted(&q);
+    let mut other = quake("bmg2026bbbb", Some(5.0));
+    other.time -= MINUTE;
+    assert!(dog.look([&other], silent, NOW)); // told, but not at Discord
+    revise(&mut q, 4.6, NOW + 47 * HOUR);
+    dog.look([&q], silent, NOW + 47 * HOUR);
+    assert_eq!(dog.told.len(), 1, "the other one is kept for a day");
+    assert_eq!(dog.edits(&[&q], SITE, NOW + 47 * HOUR).len(), 1);
+    assert!(dog.edits(&[&q], SITE, NOW + 48 * HOUR).is_empty() && !dog.follows(NOW + 48 * HOUR));
+    dog.look([&q], silent, NOW + 48 * HOUR);
+    assert!(dog.told.is_empty(), "not stored for longer");
+}
+
+#[test]
+fn an_edit_that_fails_is_tried_again_and_a_deleted_message_is_left_alone() {
+    let mut q = quake("bmg2026aaaa", Some(5.0));
+    let mut dog = posted(&q);
+    let mut now = NOW + HOUR;
+    revise(&mut q, 4.6, now);
+    for (wait, status) in RETRY.into_iter().zip([None, Some(500), Some(429), Some(503)]) {
+        let edit = dog.edits(&[&q], SITE, now).pop().unwrap();
+        dog.edited(&edit, status, now);
+        assert!(dog.edits(&[&q], SITE, now + wait - 1).is_empty(), "{status:?}");
+        now += wait;
+    }
+    // Discord allows few edits of a message that is older than an hour, and does not say when the next one is
+    for _ in 0..3 {
+        let edit = dog.edits(&[&q], SITE, now).pop().unwrap();
+        dog.edited(&edit, Some(429), now);
+        assert!(dog.edits(&[&q], SITE, now + HOUR - 1).is_empty());
+        now += HOUR;
+    }
+    let edit = dog.edits(&[&q], SITE, now).pop().unwrap();
+    dog.edited(&edit, Some(200), now);
+    assert!(dog.edits(&[&q], SITE, now + HOUR).is_empty(), "said");
+    revise(&mut q, 4.7, now + HOUR);
+    now += HOUR;
+    let edit = dog.edits(&[&q], SITE, now).pop().unwrap();
+    dog.edited(&edit, None, now);
+    now += RETRY[0];
+    let edit = dog.edits(&[&q], SITE, now).pop().unwrap();
+    dog.edited(&edit, Some(404), now);
+    revise(&mut q, 4.8, now + MINUTE);
+    now += 2 * MINUTE;
+    assert!(!dog.follows(now) && dog.edits(&[&q], SITE, now).is_empty());
+    assert!(!dog.look([&q], silent, now), "and nothing takes its place");
+}
+
+#[test]
+fn an_edit_is_tried_for_as_long_as_the_message_is_followed() {
+    let mut q = quake("bmg2026aaaa", Some(5.0));
+    let mut dog = posted(&q);
+    revise(&mut q, 4.6, NOW + HOUR);
+    let mut tries = Vec::new();
+    for now in (0..3 * DAY).step_by(10_000).map(|after| NOW + HOUR + after) {
+        dog.look([&q], silent, now);
+        for edit in dog.edits(&[&q], SITE, now) {
+            dog.edited(&edit, Some(429), now);
+            tries.push(now);
+        }
+    }
+    assert_eq!(tries.len(), 51);
+    let last = tries.pop().unwrap() - q.time;
+    assert!(last <= EDIT_FOR && last > EDIT_FOR - HOUR, "{last}");
+    assert!(dog.told.is_empty(), "nothing of it stays");
+}
+
+#[test]
+fn what_the_owner_changes_before_an_edit() {
+    let mut q = quake("bmg2026aaaa", Some(5.0));
+    let old = posted(&q);
+    let now = NOW + HOUR;
+    let put = |change: &dyn Fn(&mut Value)| {
+        let mut dog: Watchdog = serde_json::from_value(serde_json::to_value(&old).unwrap()).unwrap();
+        dog.put("watch001", wanted(change), &[sample()], NOW + MINUTE)
+            .unwrap();
+        dog
+    };
+    let message = |edit: &Edit| written(&edit.hook, &data(None, &edit.quake, &edit.name, SITE, "")).0;
+    // a new text is for the next message, and for this one when BMKG changes it
+    let new = |w: &mut Value| {
+        (w["name"], w["hooks"][0]["template"]) = ("Office".into(), "[\"{{ alert }} {{ mag }}\"]".into())
+    };
+    assert!(put(&new).edits(&[&q], SITE, now).is_empty());
+    revise(&mut q, 4.6, now);
+    let edits = put(&new).edits(&[&q], SITE, now);
+    assert_eq!(
+        edits.iter().map(message).collect::<Vec<_>>(),
+        ["[\"Office 4.6\"]"]
+    );
+    // off is silent, and on again goes on
+    let mut dog = put(&|w| w["on"] = false.into());
+    assert!(dog.edits(&[&q], SITE, now).is_empty());
+    dog.put("watch001", wanted(|_| ()), &[sample()], now).unwrap();
+    assert_eq!(dog.edits(&[&q], SITE, now).len(), 1);
+    // the message is not where the alert goes now
+    let elsewhere = |w: &mut Value| w["hooks"][0]["address"] = "https://hooks.example/other".into();
+    assert!(!put(&elsewhere).follows(now));
+    assert!(!put(&|w| w["hooks"][0]["id"] = "hook0002".into()).follows(now));
+    // moved while the message is on its way: its id means nothing there
+    let mut dog = self::dog();
+    let first = quake("bmg2026aaaa", Some(5.0));
+    assert!(dog.look([&first], silent, NOW));
+    let task = dog.due(NOW).pop().unwrap();
+    let went = dog.get("watch001").unwrap().hooks[0].address.clone();
+    dog.put("watch001", wanted(elsewhere), &[sample()], NOW).unwrap();
+    dog.posted(&task, &went, "77".into(), 0, NOW, NOW);
+    assert!(!dog.follows(NOW));
+    // gone while the edit is on its way
+    let mut dog = put(&|_| ());
+    let edit = dog.edits(&[&q], SITE, now).pop().unwrap();
+    dog.remove("watch001");
+    dog.edited(&edit, Some(200), now);
+    assert!(!dog.follows(now) && dog.edits(&[&q], SITE, now).is_empty());
+}
+
+#[test]
+fn news_of_a_tsunami_is_never_an_edit() {
+    let mut q = quake("bmg2026aaaa", Some(7.0));
+    let mut dog = posted(&q);
+    let now = NOW + HOUR;
+    revise(&mut q, 7.4, now);
+    let calm = q.clone();
+    q.tsunami = tsunami_of("h", false);
+    assert!(dog.look([&q], silent, now));
+    assert_eq!(events(&dog), [Event::Tsunami]);
+    assert!(dog.edits(&[&q], SITE, now).is_empty());
+    // BMKG moves the warning to another quake
+    assert_eq!(dog.edits(&[&calm], SITE, now).len(), 1);
+}
+
+#[test]
+fn of_a_quake_that_is_listed_twice_the_newer_entry_counts() {
+    let mut old = quake("bmg2026aaaa", Some(5.0));
+    old.wib_ids = vec!["20261222163016".into()];
+    let mut dog = posted(&old);
+    let mut new = old.clone();
+    new.id = "bmg2026bbbb".into();
+    revise(&mut new, 4.6, NOW + MINUTE);
+    for list in [[&old, &new], [&new, &old]] {
+        assert_eq!(dog.edits(&list, SITE, NOW + MINUTE)[0].quake.mag, Some(4.6));
+    }
+    // BMKG's alert has gone from the old entry to the new one: both change in that moment
+    (old.wib_ids, old.updated_at) = (Vec::new(), new.updated_at);
+    for list in [[&old, &new], [&new, &old]] {
+        assert_eq!(dog.edits(&list, SITE, NOW + MINUTE)[0].quake.mag, Some(4.6));
+    }
+    revise(&mut old, 4.8, NOW + 2 * MINUTE);
+    for list in [[&old, &new], [&new, &old]] {
+        assert_eq!(dog.edits(&list, SITE, NOW + 2 * MINUTE)[0].quake.mag, Some(4.8));
+    }
+}
+
+/// A small quake, and seconds later the great one beside it.
+#[test]
+fn two_that_were_told_apart_keep_their_own_messages() {
+    let (mut small, mut great) = (quake("bmg2026aaaa", Some(4.5)), quake("bmg2026bbbb", Some(6.0)));
+    great.time += 5 * SECOND;
+    let mut dog = dog();
+    assert!(dog.look([&small], silent, NOW));
+    assert!(dog.look([&great, &small], silent, NOW));
+    post(&mut dog, &[&great, &small], NOW);
+    let mut edited = |great: &Quake, small: &Quake, now| {
+        assert!(!dog.look([great, small], silent, now));
+        let edits = dog.edits(&[great, small], SITE, now);
+        edits.iter().for_each(|edit| dog.edited(edit, Some(200), now));
+        let edits = edits.into_iter().map(|edit| (edit.id, edit.quake.mag));
+        edits.collect::<Vec<_>>()
+    };
+    revise(&mut small, 4.7, NOW + HOUR);
+    let first = edited(&great, &small, NOW + HOUR);
+    assert_eq!(first, [("at bmg2026aaaa".into(), Some(4.7))]);
+    // now they are as strong as one quake that is listed twice
+    revise(&mut great, 5.2, NOW + 2 * HOUR);
+    let second = edited(&great, &small, NOW + 2 * HOUR);
+    assert_eq!(second, [("at bmg2026bbbb".into(), Some(5.2))]);
+}
+
+#[test]
+fn few_messages_are_edited_at_a_time_and_only_the_last_ones_are_followed() {
+    let mut quakes: Vec<Quake> = (0..MAX_POSTS + 5)
+        .map(|i| quake(&format!("bmg2026a{i:03}"), Some(5.0)))
+        .collect();
+    (0..)
+        .zip(&mut quakes)
+        .for_each(|(i, q)| q.time -= i * 15 * SECOND);
+    let mut dog = dog();
+    dog.look(&quakes, silent, NOW);
+    while dog.has_due(NOW) {
+        post(&mut dog, &quakes.iter().collect::<Vec<_>>(), NOW);
+    }
+    let followed = |dog: &Watchdog| dog.told.iter().filter(|t| !t.posts.is_empty()).count();
+    assert_eq!((dog.told.len(), followed(&dog)), (MAX_POSTS + 5, MAX_POSTS));
+    assert!(serde_json::to_string(&dog).unwrap().len() < 40_000);
+    let now = NOW + MINUTE;
+    for q in &mut quakes {
+        revise(q, 4.6, now);
+    }
+    let list: Vec<&Quake> = quakes.iter().collect();
+    let mut edited = Vec::new();
+    loop {
+        let edits = dog.edits(&list, SITE, now);
+        if edits.is_empty() {
+            break;
+        }
+        assert_eq!(edits.len(), EDITS);
+        for edit in &edits {
+            dog.edited(edit, Some(200), now);
+            edited.push(edit.id.clone());
+        }
+    }
+    let newest_first = (5..MAX_POSTS + 5).rev().map(|i| format!("at bmg2026a{i:03}"));
+    assert_eq!(edited, newest_first.collect::<Vec<_>>());
 }

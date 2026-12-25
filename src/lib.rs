@@ -7,6 +7,7 @@ use worker::{Context, Env, Method, Request, Response, Result, event};
 
 mod catalog;
 mod detail;
+mod discord;
 mod error;
 mod feeds;
 mod files;

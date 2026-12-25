@@ -45,8 +45,8 @@ Everything runs in one Docker container (`quake-api`). Nothing is installed on t
 ```sh
 ./dev.sh        # build and run on http://127.0.0.1:8787; run it again after a change
 ./test.sh       # format, clippy (native and wasm), unit tests
-./test.sh watchdog  # the owner's alerts, against stand-ins for webhooks and the picture host (about 3 minutes)
-./test.sh live  # the built Worker against a stand-in for BMKG: failures, restart, delay (about 10 minutes)
+./test.sh watchdog  # the owner's alerts, against stand-ins for webhooks and the picture host (about 8 minutes)
+./test.sh live  # the built Worker against a stand-in for BMKG: failures, restart, delay (about 7 minutes)
 docker exec quake-api tail -f /state/dev.log   # the log
 docker stop quake-api                          # stop
 ```
@@ -75,7 +75,11 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
   further than 8 days and below M4.5 reads those texts (up to 24 rows), so the live list stays as small as before.
   `allSince` says since when no size is missing. It starts again when the service was off for more than 7 days.
 - **Details** (`src/detail.rs`) are read from BMKG on demand and kept 15 s for a quake younger than an hour, 1 min within
-  a day, 10 min within a week, then 6 h. Arrival times come from GFZ, never below M3.8, and are stored.
+  a day, 10 min within a week, then 6 h. The history and the moment tensor come from BMKG's second system, which numbers
+  quakes for itself: of 563 histories, 33 were about another quake with the same id. Such files count as not published,
+  by the rule of 1 minute and 150 km. A tensor's text names its own time and place, so it is checked without a history
+  too. Arrival times come from GFZ, never below M3.8, and are stored. While GFZ fails, the times it gave before stay.
+  Only status 204 means that it has none: a 404, or a page that is no QuakeML, is a failure too.
 - **Station history** (`src/history.rs`) is how strongly each station shook in past quakes, from BMKG's reviewed station
   lists (`<alert id>_rev/stationlist_MMI.txt`). Ids come from the alerts and from BMKG's catalogue of damaging quakes.
   At most 4 lists are asked for per poll, next to the polling and not on behalf of a request. An id is asked for every
@@ -98,9 +102,14 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
 - **Pictures** (`src/picture.rs`) are drawn by the Durable Object, from the public-domain coastline and towns in
   `src/picture` (made by `tools/picture-data.py`) and the Inter font. They are kept at [qu.ax](https://qu.ax), a free
   file host, and `/picture.png` leads there. While that host is down or refuses, the API sends the picture itself: the
-  last 8 stay in memory, so many readers cause one drawing. Readers can cause at most 60 uploads an hour.
+  last 8 stay in memory, so many readers cause one drawing. Readers can cause at most 60 uploads an hour. In a message,
+  our own address ends in `?v=` and a number for what the picture shows, as Discord may keep what it once fetched.
 - **The 3 days before** a quake are on its picture as small dots, the older the fainter (the steps are those of the
   website's map). A quake whose days before we do not know in full, or older than 4 weeks, is shown without.
+- **The stations on it** are up to ten near the quake: by our own choice and marked so (≈ nearby stations), until BMKG
+  publishes its list of those that recorded it. Then they are from that list, without the mark. BMKG rarely does: on 25
+  December 2026 its last list was from 8 December. The newest 14, as they are now, were uploaded 21 to 132 minutes after
+  their quake. Where measured heights of a tsunami stand on BMKG's map, there are no stations.
 - **A tsunami's picture** has no such dots, but shows how high the sea may rise, from the two maps BMKG publishes some 10 s after a
   warning (`src/water.rs` reads them as the website does; `SEAS=<folder> cargo test seas` compares the two), BMKG's
   number of the warning (PD-1, PD-2, ...), and the measured heights once there are any. Without readable maps it is a picture of the
@@ -122,19 +131,33 @@ openssl rand -hex 24   # then Cloudflare dashboard > this Worker > Settings > Va
 
 | With `Authorization: Bearer <key>` | |
 |---|---|
-| `GET /v1/watchdog` | The alerts, the starting messages, and sample values |
+| `GET /v1/watchdog` | The alerts, the starting messages, sample values, and how far below a minimum a first value counts |
 | `PUT`, `DELETE /v1/watchdog/{id}` | Make, change or remove one: at most 20, each with up to 3 webhooks |
 | `POST /v1/watchdog/{id}/test` | Send a recent quake to its webhooks now; with `{"event":"tsunami"}`, as the first warning of BMKG's last tsunami, with a headline that says it is a test |
 | `POST /v1/watchdog/preview` | What a message template gives: exactly what the test sends |
 
 - **When** (`src/watch.rs`). BMKG is asked every 10 s while an alert is on, every 5 s while a page is open. A quake is
-  told once per alert, when it is at most 30 minutes old and came after the alert was made. A tsunami is followed for a
+  told once per alert, when it is at most 30 minutes old and came after the alert was made. BMKG's list can have it
+  under two ids: within 10 s and 50 km of a quake that was told it is that quake, unless it is stronger by 1.0 or more,
+  which is news in any case. BMKG's first magnitude is
+  often a little low, and a better one can take a quarter of an hour. So it counts from 0.1 below the alert's minimum
+  (`EARLY`), until BMKG changes what it said of the quake; from then on the minimum counts. A tsunami is followed for a
   day: the first warning, a higher level, the first measurements and a clearly higher one (0.2 m and a quarter more),
   and the end. A warning in force is told however late it comes, also by an alert that is made after it. BMKG does not
   repeat every gauge in every message, so what was measured is all it has listed so far. What is to be sent is stored
   first, so a restart loses nothing; in rare cases that means a message comes twice.
 - **Retries.** No answer, 429 and 5xx are tried again after 10 s, 30 s, 2 min and 10 min. Other refusals are final. What
   still waits is dropped when there is newer news of the same tsunami, or when the alert is switched off.
+- **At Discord a message stays current** (`src/discord.rs`). When BMKG revises the quake, the message that is there is
+  edited; no second one comes, and an edit notifies nobody. That happens only when the message would say something else,
+  or when its picture gets the stations of BMKG's list; at most once a minute, for 2 days, and for the last 100 messages.
+  BMKG's last magnitude can take that long: of the quakes in its list that were 6 to 12 hours old, 42 % got another one
+  later, 10 % of those a day old, and 1 % after two days (two copies of the list, 23 and 25 December 2026). Corrections
+  come with that list, in steps of about 10 minutes. New messages go first: while one is due, none is edited. An edit
+  that fails has the waits above, and then a try every hour, as Discord allows few edits of a message that is older than
+  an hour. A refusal ends it, most often because the message was deleted. Once a quake has a tsunami, its first message
+  stays as it is, and all news of the tsunami is a message of its own. A message that opens its own post in a forum
+  channel (`thread_name`) is sent, but not edited.
 - **Messages** (`src/template.rs`) are JSON with `{{ values }}`, `{% if %}` and `{% for %}`. This is a small language of
   its own that can only read the quake's values: it has no functions, assignments, files or requests, and its length,
   depth, steps and output are limited. If a message fails when it counts, a standard one is sent instead. BMKG's
@@ -156,7 +179,8 @@ Limits as published on 2026-12-23. The day below has at least one page connected
 | Worker requests | 100,000 | none |
 
 - **With alerts on and no page open**: 8,640 alarms and as many poller states, about 17,300 rows a day, and half the
-  duration above. A message costs about 2 rows and one request; its picture two requests more.
+  duration above. A message or an edit costs about 2 rows and one request, and two requests more when it needs a new
+  picture. One poll makes at most 4 edits.
 - **Station lists**: about 3 alerts a day, each asked for about 72 + 42 + 28 times in 30 days, is about 430 small
   requests a day. Each round writes 2 rows, and 2 more when the answer changes. The first fill is 40 rounds.
 - **Requests to BMKG per poll**: at most 9 files and 4 station lists, of the 50 allowed.

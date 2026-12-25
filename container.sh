@@ -15,7 +15,7 @@ docker start $box >/dev/null
 copy_to() {
   docker exec $box sh -c "rm -rf /work/$1 && mkdir -p /work/$1"
   COPYFILE_DISABLE=1 tar -C "$api" --no-xattrs --exclude .git --exclude .mcp.json --exclude node_modules --exclude build --exclude .wrangler --exclude target \
-    -cf - . | docker exec -i $box tar -C /work/$1 --no-same-owner -xf -
+    -cf - . | docker exec -i $box tar -C /work/$1 --no-same-owner -xmf -
   docker exec -w /modules $box sh -c "cp /work/$1/package.json /work/$1/package-lock.json . &&
     { cmp -s package-lock.json node_modules/.installed || { npm ci --no-audit --no-fund && cp package-lock.json node_modules/.installed; }; } &&
     ln -s /modules/node_modules /work/$1/node_modules"

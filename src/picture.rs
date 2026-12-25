@@ -871,7 +871,14 @@ impl Font {
 
 // ---- the picture ----
 
-pub fn draw(quake: &Quake, before: &[Quake], stations: &[Station], wave: Option<&Wave>) -> Option<Vec<u8>> {
+/// `ours`: the stations are all there are, and those near the quake are our own choice. Otherwise BMKG has named them.
+pub fn draw(
+    quake: &Quake,
+    before: &[Quake],
+    stations: &[Station],
+    ours: bool,
+    wave: Option<&Wave>,
+) -> Option<Vec<u8>> {
     let sea = wave.and_then(|w| w.sea.as_ref());
     let (map, sea) = sea
         .and_then(|sea| Some((Map::of_sea(sea, quake.lat, quake.lon)?, Some(sea))))
@@ -1021,7 +1028,12 @@ pub fn draw(quake: &Quake, before: &[Quake], stations: &[Station], wave: Option<
         580.0,
         0xb4_b4_bb,
     );
-    regular.draw(&mut on, &last, (MARGIN, 585.0), 30.0, 580.0, 0xb4_b4_bb);
+    let end = regular.draw(&mut on, &last, (MARGIN, 585.0), 30.0, 580.0, 0xb4_b4_bb) + 32.0;
+    if ours && !points.is_empty() {
+        // written like our own times at sea: BMKG rarely publishes which ones recorded a quake
+        let words = "≈ nearby stations";
+        regular.draw(&mut on, words, (end, 585.0), NAME_SIZE, 640.0 - end, 0xb4_b4_bb);
+    }
     on.encode_png().ok()
 }
 

@@ -75,9 +75,13 @@ fn reading<'a>(pick: Node<'a, '_>, known: &impl Fn(&str) -> bool) -> Option<Read
     })
 }
 
-/// Picks of the event closest in time, at stations `known` accepts. None when the XML is unreadable.
+/// Picks of the event closest in time, at stations `known` accepts. None when it is no QuakeML, like a page that says
+/// that the service is down.
 pub fn arrivals(xml: &str, quake_time: Ms, known: impl Fn(&str) -> bool) -> Option<Arrivals> {
     let doc = Document::parse(xml).ok()?;
+    if doc.root_element().tag_name().name() != "quakeml" {
+        return None;
+    }
     let closest = all(doc.root(), "event")
         .filter_map(|event| {
             let origin = time_of(child(event, "origin")?)?;
@@ -181,8 +185,13 @@ mod tests {
         let a = arrivals(XML, 0, |_| false).unwrap();
         assert_eq!((a.state, a.picks.len()), (ArrivalsState::None, 0));
         assert!(arrivals("<html>", 0, |_| true).is_none());
+        // a page like this can come with status 200, and says nothing about the quake
+        let page = "<html><head><title>Maintenance</title></head><body>Back soon</body></html>";
+        assert!(arrivals(page, 0, |_| true).is_none());
+        let nothing =
+            "<q:quakeml xmlns:q='http://quakeml.org/xmlns/quakeml/1.2'><eventParameters/></q:quakeml>";
         assert_eq!(
-            arrivals("<q/>", 0, |_| true),
+            arrivals(nothing, 0, |_| true),
             Some(Arrivals::empty(ArrivalsState::None))
         );
     }

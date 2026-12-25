@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::history::{Shaken, StationReport};
 use crate::model::{FeltPlace, Focal, MomentTensor, NodalPlane, Revision, StationShaking};
 use crate::parse::{decode, is_bmg_id, leading_num, non_empty, num, roman, round, short_place, squeeze};
-use crate::time::{parse_utc, parse_wib};
+use crate::time::{Ms, parse_utc, parse_wib};
 use crate::towns::km;
 
 /// `history.<bmgId>.txt`: one line per calculation, oldest first.
@@ -225,17 +225,28 @@ pub fn focal(body: &[u8]) -> (Option<Focal>, Option<String>) {
     (focal, id.map(str::to_string))
 }
 
+/// The number after `label`, looking from the start of `text`.
+fn after(text: &str, label: &str) -> Option<f64> {
+    let rest = text.split_once(label)?.1.trim_start();
+    let end = rest
+        .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e')))
+        .unwrap_or(rest.len());
+    num(rest.get(..end)?)
+}
+
+/// When and where the quake of a moment tensor struck, by its own line `OT:18/12/2026 07:06:48UTC Lat:-9.85 Lon:121.36`.
+pub fn tensor_origin(body: &[u8]) -> Option<(Ms, f64, f64)> {
+    let text = decode(body);
+    let (date, rest) = text.split_once("OT:")?.1.trim_start().split_once(' ')?;
+    let (day, month_year) = date.split_once('/')?;
+    let (month, year) = month_year.split_once('/')?;
+    let time = parse_utc(&format!("{year}-{month}-{day} {}", rest.split_once("UTC")?.0))?;
+    Some((time, after(rest, "Lat:")?, after(rest, "Lon:")?))
+}
+
 /// `mt.<bmgId>.txt`. None for the empty files BMKG also serves, and when any component is missing.
 pub fn moment_tensor(body: &[u8]) -> Option<MomentTensor> {
     let text = decode(body);
-    /// The number after `label`, looking from the start of `text`.
-    fn after(text: &str, label: &str) -> Option<f64> {
-        let rest = text.split_once(label)?.1.trim_start();
-        let end = rest
-            .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e')))
-            .unwrap_or(rest.len());
-        num(rest.get(..end)?)
-    }
     let plane = |label: &str| {
         let t = text.split_once(label)?.1;
         Some(NodalPlane {
@@ -429,5 +440,18 @@ mod tests {
         );
         assert_eq!(moment_tensor(b""), None);
         assert_eq!(moment_tensor(b"<Error/>"), None);
+        let origin = |text: &[u8]| tensor_origin(text).map(|(time, lat, lon)| (format(time), lat, lon));
+        assert_eq!(
+            origin(include_bytes!("../tests/samples/mt.bmg2026yrvr.txt")),
+            Some(("2026-12-18T07:06:48.000Z".into(), -9.85, 121.36))
+        );
+        for bad in [
+            "",
+            "OT:",
+            "OT:18/12/2026 07:06:48UTC Lat:-9.85",
+            "OT:18/12 07:06:48UTC Lat:1 Lon:2",
+        ] {
+            assert_eq!(origin(bad.as_bytes()), None, "{bad}");
+        }
     }
 }

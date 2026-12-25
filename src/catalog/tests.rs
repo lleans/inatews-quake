@@ -165,6 +165,61 @@ fn new_then_revised_then_alerted() {
     assert_eq!(c.seq(), 4);
 }
 
+/// The alerts let BMKG's first values count from a little below their minimum.
+#[test]
+fn what_makes_a_quake_revised() {
+    let first = inner("bmg2026zzza", 2, 3.4);
+    let bare = Inner {
+        mag: None,
+        ..first.clone()
+    };
+    let revised = |c: &Catalog| c.find("bmg2026zzza").unwrap().0.revised;
+    let later = |from: &Inner, change: fn(&mut Inner)| {
+        let mut c = started();
+        c.add_quakes(QuakeSource::Newest, vec![from.clone()], 10, now());
+        assert!(!revised(&c));
+        // a minute later the 7-day list has it too
+        let mut to = from.clone();
+        change(&mut to);
+        let list = week().into_iter().chain([to]).collect();
+        c.add_quakes(QuakeSource::Week, list, 11, now() + MINUTE);
+        c
+    };
+    assert!(revised(&later(&first, |q| q.mag = Some(3.6))));
+    assert!(revised(&later(&first, |q| q.depth = None)));
+    assert!(revised(&later(&first, |q| q.lat += 0.1)));
+    assert!(
+        !revised(&later(&bare, |q| q.mag = Some(3.4))),
+        "its first magnitude"
+    );
+    let named = later(&first, |q| {
+        (q.phases, q.reviewed, q.place) = (Some(20), Some(true), "Flores Region".into());
+    });
+    assert!(!revised(&named), "nothing about the quake itself");
+
+    // what else comes changes the entry, but not BMKG's values
+    let mut c = later(&first, |_| ());
+    let felt = alert("20261223161300", &first, "Gempa Dirasakan", Some("II Mbay"));
+    let warning = alert("20261223161400", &first, "Warning Tsunami PD-1", None);
+    c.add_alerts(AlertSource::Felt, vec![felt], 12, now() + 2 * MINUTE);
+    c.add_alerts(AlertSource::Tsunami, vec![warning], 12, now() + 3 * MINUTE);
+    let quake = c.find("bmg2026zzza").unwrap().0;
+    assert!(quake.felt.is_some() && quake.tsunami.is_some() && quake.wib_ids.len() == 2);
+    assert_eq!((quake.updated_at, quake.revised), (now() + 3 * MINUTE, false));
+
+    // it stays revised: when something else comes, back at the first value, and after a restart
+    let mut c = later(&first, |q| q.mag = Some(3.6));
+    let felt = alert("20261223161300", &first, "Gempa Dirasakan", Some("II Mbay"));
+    c.add_alerts(AlertSource::Felt, vec![felt], 12, now() + 2 * MINUTE);
+    assert!(revised(&c));
+    c.add_quakes(QuakeSource::Newest, vec![first], 12, now() + 3 * MINUTE);
+    let stored = serde_json::to_string(&c).unwrap();
+    assert!(revised(&c) && revised(&Catalog::from_json(&stored).unwrap()));
+    // what was stored before this was noted
+    let old = stored.replace(",\"revised\":true", "");
+    assert!(old != stored && !revised(&Catalog::from_json(&old).unwrap()));
+}
+
 #[test]
 fn an_older_file_never_overwrites_a_newer_one() {
     let mut c = started();

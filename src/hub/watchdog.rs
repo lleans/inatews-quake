@@ -11,7 +11,8 @@ use worker::{Delay, Method, Request, Response, Result};
 
 use super::{Answer, Hub, Job};
 use crate::error::ApiError;
-use crate::model::{Quake, StationList, Tsunami, TsunamiMessage};
+use crate::history::Shaken;
+use crate::model::{Quake, Station, StationList, Tsunami, TsunamiMessage};
 use crate::picture::Wave;
 use crate::route::Route;
 use crate::template;
@@ -19,7 +20,9 @@ use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND};
 use crate::travel::Arrival;
 use crate::tsunami::Warned;
 use crate::upstream::Got;
-use crate::watch::{self, Event, Hook, News, PRESETS, Sent, TSUNAMI_RECENT, Task, Wanted, Watchdog};
+use crate::watch::{
+    self, EARLY, EDIT_FOR, Edit, Event, Hook, News, PRESETS, Sent, TSUNAMI_RECENT, Task, Wanted, Watchdog,
+};
 use crate::water::Sea;
 use crate::{picture, respond, upstream};
 
@@ -93,16 +96,34 @@ struct Preview {
     event: Event,
 }
 
+/// How sending a message went.
+struct Attempt {
+    sent: Sent,
+    /// Whether another one can help.
+    again: bool,
+    /// Discord's id of the message.
+    id: Option<String>,
+}
+
 /// Which kind of message a test sends: the same one that the preview of that kind shows.
 #[derive(Deserialize)]
 struct Trial {
     event: Event,
 }
 
+/// BMKG's own list of the stations that recorded a quake.
+#[derive(Clone)]
+struct Listed {
+    version: i64,
+    stations: Vec<Station>,
+}
+
 /// What a message and its picture are about.
 #[derive(Clone)]
 struct Subject {
     quake: Quake,
+    /// Once BMKG has published it.
+    listed: Option<Listed>,
     /// For a tsunami: what BMKG says about it.
     warned: Option<Warned>,
     test: bool,
@@ -135,6 +156,10 @@ impl Subject {
         } else {
             out.push_str(" and 3 days before");
         }
+        match &self.listed {
+            Some(list) => out.push_str(&format!(", stations {}", list.version)),
+            None => out.push_str(", ≈ stations"),
+        }
         out
     }
 
@@ -149,6 +174,12 @@ impl Subject {
 
     fn name(&self) -> String {
         format!("{}:{}", self.key(), self.shows())
+    }
+
+    /// Where we give the picture ourselves. Its end belongs to what it shows, as a chat may keep what it once fetched.
+    fn address(&self, api: &str) -> String {
+        let shows = watch::fingerprint(&self.shows());
+        format!("{api}/v1/quakes/{}/picture.png?v={shows:x}", self.quake.id)
     }
 
     fn title(&self) -> &'static str {
@@ -227,9 +258,29 @@ impl Hub {
         self.tsunamis.borrow().as_ref()?.about(&quake.wib_ids)
     }
 
-    fn subject(&self, quake: Quake) -> Subject {
+    fn listed(&self, quake: &Quake) -> Option<Listed> {
+        let history = self.history.borrow();
+        let (version, report) = history.as_ref()?.list(&quake.wib_ids, quake)?;
+        let station = |s: &Shaken| Station {
+            code: s.code.clone(),
+            name: s.name.clone(),
+            lat: s.lat,
+            lon: s.lon,
+        };
+        Some(Listed {
+            version,
+            stations: report.stations.iter().map(station).collect(),
+        })
+    }
+
+    async fn subject(&self, quake: Quake) -> Subject {
+        // without BMKG's lists, the picture has the stations of our own choice
+        if let Err(why) = self.load_history().await {
+            worker::console_error!("history: {why}");
+        }
         Subject {
             warned: self.warned(&quake),
+            listed: self.listed(&quake),
             quake,
             test: false,
         }
@@ -240,6 +291,7 @@ impl Hub {
         if !self.with_watchdog(|w| w.has_due(crate::now())) {
             return;
         }
+        self.sending.set(true);
         let hub = Rc::clone(self);
         drop(self.start("messages".into(), async move {
             for _ in 0..ROUNDS {
@@ -269,46 +321,105 @@ impl Hub {
         let (sent, again) = match (found, quake) {
             (Some((name, hook)), Some(quake)) => {
                 let news = (task.event == Event::Tsunami).then_some(task.news);
-                self.send(&name, &hook, &self.subject(quake), news).await
+                let subject = self.subject(quake).await;
+                let Attempt { sent, again, id } = self.send(&name, &hook, &subject, news).await;
+                // each piece of news about a tsunami stays as it was sent
+                if let Some(id) = id.filter(|_| news.is_none()) {
+                    let quake = &subject.quake;
+                    let listed = subject.listed.as_ref().map(|list| list.version);
+                    let says = watch::says(&hook, quake, &name, &self.site, listed);
+                    let (to, seen) = (&hook.address, watch::stamp(quake, listed));
+                    self.with_watchdog(|w| w.posted(task, to, id, says, seen, crate::now()));
+                }
+                (sent, again)
             }
             _ => (note(false, "BMKG withdrew the quake".into()), false),
         };
         self.with_watchdog(|w| w.done(task, sent, again, crate::now()));
     }
 
-    /// Sends one message. The second value says whether another attempt can help.
     async fn send(
         self: &Rc<Self>,
         name: &str,
         hook: &Hook,
         subject: &Subject,
         news: Option<News>,
-    ) -> (Sent, bool) {
+    ) -> Attempt {
         let picture = self.picture_soon(subject).await;
         let event = news.map(|news| (news, subject.warned.as_ref()));
         let data = watch::data(event, &subject.quake, name, &self.site, &picture);
-        let (message, problem) = match template::message(&hook.template, &data) {
-            Ok(message) => (message, None),
-            // an alert must not be lost to a typing mistake
-            Err(why) => (
-                template::message(watch::standard(&hook.address), &data).unwrap_or_else(|_| "{}".into()),
-                Some(watch::describe(&why)),
-            ),
-        };
+        let (message, problem) = watch::written(hook, &data);
         match upstream::send_message(&hook.address, &message).await {
-            Ok(status @ 200..=299) => match problem {
-                None => (note(true, format!("status {status}")), false),
-                Some(why) => (
-                    note(true, format!("sent the standard message, as yours failed: {why}")),
-                    false,
-                ),
+            Ok((status @ 200..=299, id)) => Attempt {
+                sent: match problem {
+                    None => note(true, format!("status {status}")),
+                    Some(why) => note(true, format!("sent the standard message, as yours failed: {why}")),
+                },
+                again: false,
+                id,
             },
-            Ok(status) => (
-                note(false, format!("status {status}")),
-                matches!(status, 408 | 425 | 429 | 500..),
-            ),
-            Err(why) => (note(false, why.into()), true),
+            Ok((status, _)) => Attempt {
+                sent: note(false, format!("status {status}")),
+                again: watch::may_pass(Some(status)),
+                id: None,
+            },
+            Err(why) => Attempt {
+                sent: note(false, why.into()),
+                again: true,
+                id: None,
+            },
         }
+    }
+
+    // ---- messages that follow BMKG's revisions ----
+
+    /// Beside everything else, and only when this poll sends no new message: those go first, and one run may make only
+    /// 50 requests. One after the other, so that a tsunami's message always finds a free connection.
+    pub(super) fn edit_due(self: &Rc<Self>) {
+        if self.sending.get() || !self.with_watchdog(|w| w.follows(crate::now())) {
+            return;
+        }
+        let hub = Rc::clone(self);
+        drop(self.start("edits".into(), async move {
+            hub.ready().await?;
+            // without BMKG's lists of stations, each message that shows one would seem to be out of date
+            if let Err(why) = hub.load_history().await {
+                worker::console_error!("history: {why}");
+                return Err(ApiError::Internal);
+            }
+            let now = crate::now();
+            let edits = hub.with_catalog(|c| {
+                let quakes = c.list(now - EDIT_FOR, 0.0);
+                let listed = |quake: &Quake| hub.listed(quake).map(|list| list.version);
+                hub.with_watchdog(|w| w.outdated(&quakes, listed, &hub.site, now))
+            });
+            for edit in &edits {
+                if hub.sending.get() {
+                    break;
+                }
+                hub.edit(edit).await;
+            }
+            if !edits.is_empty()
+                && let Err(why) = hub.save_watchdog().await
+            {
+                worker::console_error!("watchdog: {why}");
+            }
+            Ok(Answer::done())
+        }));
+    }
+
+    async fn edit(self: &Rc<Self>, edit: &Edit) {
+        let subject = self.subject(edit.quake.clone()).await;
+        let picture = self.picture_soon(&subject).await;
+        let data = watch::data(None, &edit.quake, &edit.name, &self.site, &picture);
+        let (message, _) = watch::written(&edit.hook, &data);
+        let answer = upstream::edit_message(&edit.hook.address, &edit.id, &message).await;
+        match &answer {
+            Ok(200..=299) => {}
+            Ok(status) => worker::console_warn!("a message was not edited: status {status}"),
+            Err(why) => worker::console_warn!("a message was not edited: {why}"),
+        }
+        self.with_watchdog(|w| w.edited(edit, answer.ok(), crate::now()));
     }
 
     // ---- the picture ----
@@ -391,6 +502,8 @@ impl Hub {
             .and_then(|text| serde_json::from_str::<StationList>(text).ok())
             .map(|list| list.stations)
             .unwrap_or_default();
+        let ours = subject.listed.is_none();
+        let stations = subject.listed.as_ref().map_or(&stations, |list| &list.stations);
         let from = subject.warned.as_ref().filter(|_| sea.is_some());
         let wave = subject.quake.tsunami.as_ref().map(|_| Wave {
             title: subject.title(),
@@ -405,7 +518,7 @@ impl Hub {
         };
         let picture = Picture {
             name: subject.name(),
-            png: picture::draw(&subject.quake, &before, &stations, wave.as_ref())?.into(),
+            png: picture::draw(&subject.quake, &before, stations, ours, wave.as_ref())?.into(),
             early: comes && subject.is_young(),
             at: crate::now(),
         };
@@ -493,11 +606,7 @@ impl Hub {
         };
         self.uploaded_within(subject, most)
             .await
-            .unwrap_or_else(|| self.own_picture(&subject.quake))
-    }
-
-    fn own_picture(&self, quake: &Quake) -> String {
-        format!("{}/v1/quakes/{}/picture.png", self.api, quake.id)
+            .unwrap_or_else(|| subject.address(&self.api))
     }
 
     pub(super) async fn picture(self: &Rc<Self>, id: &str) -> Result<Response> {
@@ -507,7 +616,7 @@ impl Hub {
         };
         // without them it is a picture of the quake alone
         let _ = self.load_tsunamis().await;
-        let subject = self.subject(quake);
+        let subject = self.subject(quake).await;
         if let Some(address) = self.hosted(&subject).await {
             return respond::elsewhere(&address);
         }
@@ -570,12 +679,12 @@ impl Hub {
             (Route::WatchTest(id), _) => {
                 let event = body::<Trial>(req).await.map_or(Event::Quake, |t| t.event);
                 let watch = self.with_watchdog(|w| w.get(&id).cloned());
-                let (Some(watch), Some(subject)) = (watch, self.example(event)) else {
+                let (Some(watch), Some(subject)) = (watch, self.example(event).await) else {
                     return respond::refused("There is no such alert.");
                 };
                 join_all(watch.hooks.iter().map(|hook| async {
-                    let (sent, _) = self.send(&watch.name, hook, &subject, tried(event)).await;
-                    self.with_watchdog(|w| w.note(&watch.id, &hook.id, sent));
+                    let attempt = self.send(&watch.name, hook, &subject, tried(event)).await;
+                    self.with_watchdog(|w| w.note(&watch.id, &hook.id, attempt.sent));
                 }))
                 .await;
                 self.changed().await
@@ -604,29 +713,29 @@ impl Hub {
             "alerts": self.with_watchdog(|w| w.shown()),
             "presets": presets,
             "sample": sample,
+            "early": EARLY,
         });
         respond::json(&answer.to_string(), 0)
     }
 
     /// What to try things with. The preview and the test both use it. A tsunami is BMKG's last real one, long over,
     /// as it was when the warning was new.
-    fn example(&self, event: Event) -> Option<Subject> {
+    async fn example(&self, event: Event) -> Option<Subject> {
         let tried = |number: &str| Tsunami {
             subject: number.into(),
             headline: TRIED.into(),
             ended: false,
         };
+        let last = self.tsunamis.borrow().as_ref().and_then(|t| t.example());
         if event == Event::Tsunami
-            && let Some(warned) = self.tsunamis.borrow().as_ref().and_then(|t| t.example())
+            && let Some(warned) = last
             && let Some((quake, _)) = self.with_catalog(|c| c.find(&warned.message.wib_id))
         {
+            let tsunami = Some(tried(&warned.message.stage));
             return Some(Subject {
-                quake: Quake {
-                    tsunami: Some(tried(&warned.message.stage)),
-                    ..quake
-                },
                 warned: Some(warned),
                 test: true,
+                ..self.subject(Quake { tsunami, ..quake }).await
             });
         }
         let mut quake = self.with_catalog(|c| {
@@ -636,18 +745,18 @@ impl Hub {
         })?;
         quake.tsunami = (event == Event::Tsunami).then(|| tried("PD-1"));
         Some(Subject {
-            quake,
             warned: None,
             test: event == Event::Tsunami,
+            ..self.subject(quake).await
         })
     }
 
     async fn sample(&self, event: Event, name: &str) -> Value {
-        let Some(subject) = self.example(event) else {
+        let Some(subject) = self.example(event).await else {
             return Value::Null;
         };
         let hosted = self.hosted(&subject).await;
-        let picture = hosted.unwrap_or_else(|| self.own_picture(&subject.quake));
+        let picture = hosted.unwrap_or_else(|| subject.address(&self.api));
         let name = if name.is_empty() { "Example" } else { name };
         let event = tried(event).map(|news| (news, subject.warned.as_ref()));
         watch::data(event, &subject.quake, name, &self.site, &picture)
@@ -674,9 +783,10 @@ fn note(ok: bool, note: String) -> Sent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{AlertSource, Catalog};
-    use crate::feeds::tsunami_list;
+    use crate::catalog::{AlertSource, Catalog, QuakeSource};
+    use crate::feeds::{quake_list, tsunami_list};
     use crate::template::MAX_TEMPLATE;
+    use crate::time::parse_utc;
     use crate::tsunami::{Message, Tsunamis};
 
     fn picture(name: usize, early: bool, at: Ms) -> Picture {
@@ -728,6 +838,7 @@ mod tests {
             Subject {
                 quake,
                 warned,
+                listed: None,
                 test: false,
             }
             .shows()
@@ -736,6 +847,49 @@ mod tests {
         let changed = file.replace("<height>0.11<", "<height>0.14<");
         assert_eq!(shows(file), shows(file));
         assert_ne!(shows(file), shows(&changed));
+    }
+
+    /// BMKG's newest quake in the saved list.
+    fn subject(listed: Option<i64>) -> Subject {
+        let list = quake_list(include_bytes!("../../tests/samples/lastQL.json")).unwrap();
+        let mut catalog = Catalog::default();
+        catalog.add_quakes(
+            QuakeSource::Newest,
+            list,
+            1,
+            parse_utc("2026-12-23 09:15:00").unwrap(),
+        );
+        Subject {
+            quake: catalog.list(0, 0.0)[0].clone(),
+            warned: None,
+            listed: listed.map(|version| Listed {
+                version,
+                stations: Vec::new(),
+            }),
+            test: false,
+        }
+    }
+
+    #[test]
+    fn a_picture_is_drawn_anew_when_bmkg_names_its_stations() {
+        let shows = |listed| subject(listed).shows();
+        assert!(shows(None).ends_with("≈ stations"), "{}", shows(None));
+        assert!(!shows(Some(1)).contains('≈'), "{}", shows(Some(1)));
+        assert_eq!(shows(Some(1)), shows(Some(1)));
+        assert_ne!(shows(Some(1)), shows(Some(2)), "BMKG corrected its list");
+    }
+
+    #[test]
+    fn our_own_address_of_a_picture_is_another_one_when_it_shows_something_else() {
+        let address = |subject: &Subject| subject.address("https://api.example");
+        let first = subject(None);
+        let start = "https://api.example/v1/quakes/bmg2026zbcx/picture.png?v=";
+        assert!(address(&first).starts_with(start), "{}", address(&first));
+        assert_eq!(address(&first), address(&subject(None)));
+        assert_ne!(address(&first), address(&subject(Some(1))));
+        let mut revised = subject(None);
+        revised.quake.mag = Some(4.4);
+        assert_ne!(address(&first), address(&revised));
     }
 
     #[test]

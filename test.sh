@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Format, lint, tests, and the wasm check of the Worker. Runs in the container; nothing is installed on the host.
-# `./test.sh live` runs the built Worker against a stand-in for BMKG instead: failures, restart, delay (10 minutes).
-# `./test.sh watchdog` does the same for the owner's alerts, with stand-ins for the webhooks and the picture host (3 minutes).
+# `./test.sh live` runs the built Worker against a stand-in for BMKG instead: failures, restart, delay (7 minutes).
+# `./test.sh watchdog` does the same for the owner's alerts, with stand-ins for the webhooks and the picture host (8 minutes).
 set -euo pipefail
 source "$(dirname "$0")/container.sh"
 

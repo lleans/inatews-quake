@@ -69,6 +69,7 @@ paths:
       description: |
         Alerts, revisions, felt reports, station readings, source mechanism, pictures and the written report.
         BMKG adds most of it within the hour and moment tensors after days, so young quakes are read again often.
+        Revisions and a moment tensor that BMKG has under this id, but about another quake, are left out.
       parameters: [{ $ref: "#/components/parameters/QuakeId" }]
       responses:
         "200":
@@ -86,7 +87,7 @@ paths:
       description: |
         BMKG publishes no arrival times. These come from GFZ (GEOFON), which runs some stations together with
         BMKG, and are kept here so that GFZ is asked rarely. GFZ covers most quakes from M4.5, and is never asked
-        below M3.8. The first request for a quake can take several seconds.
+        below M3.8. The first request for a quake can take several seconds. While GFZ fails, the times it gave before stay.
       parameters: [{ $ref: "#/components/parameters/QuakeId" }]
       responses:
         "200":
@@ -102,8 +103,9 @@ paths:
       operationId: getPicture
       summary: A map of the quake with its figures, for messages and link previews
       description: |
-        1200 x 630: the magnitude, place, nearest town, time and depth, on a map with the nearest seismic stations and,
-        as small dots, the quakes of the 3 days before: the older, the fainter.
+        1200 x 630: the magnitude, place, nearest town, time and depth, on a map with some nearby seismic stations and, as
+        small dots, the quakes of the 3 days before: the older, the fainter. The stations are our own choice, marked ≈, until
+        BMKG publishes which ones recorded the quake.
         With a tsunami warning, instead of those dots, its number (PD-1, PD-2, ...), the highest sea level in BMKG's model, and the
         heights measured at the coast.
         Usually this leads to a copy at a file host. A revised quake gets a new picture.
@@ -430,7 +432,7 @@ components:
       additionalProperties: false
       required: [state, gfzId, picks]
       properties:
-        state: { type: string, enum: [found, none, skipped, error], description: "found: picks below. none: GFZ has nothing (yet). skipped: too small for GFZ. error: GFZ did not answer." }
+        state: { type: string, enum: [found, none, skipped, error], description: "found: picks below. none: GFZ has nothing (yet). skipped: too small for GFZ. error: GFZ did not answer, and gave no times before." }
         gfzId: { type: [string, "null"] }
         picks:
           type: array

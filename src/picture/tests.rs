@@ -22,6 +22,7 @@ fn quake(lat: f64, lon: f64, place: &str) -> Quake {
         tsunami: None,
         first_seen: time,
         updated_at: time,
+        revised: false,
     }
 }
 
@@ -54,13 +55,44 @@ fn pictures_of_all_kinds_of_quakes() {
         ("pole", quake(-89.9, 10.0, "")),
         ("odd", odd),
     ] {
-        let png = draw(&quake, &[], &stations(), None).unwrap();
+        let png = draw(&quake, &[], &stations(), true, None).unwrap();
         assert_eq!(png.get(1..4), Some(&b"PNG"[..]));
         assert!(png.len() < 300_000, "{name}: {} bytes", png.len());
         if let Ok(folder) = std::env::var("PICTURES") {
             std::fs::write(format!("{folder}/{name}.png"), &png).unwrap();
         }
     }
+}
+
+/// BMKG rarely publishes which stations recorded a quake.
+#[test]
+fn the_picture_says_when_its_stations_are_our_own_choice() {
+    let marked_if = |ours: bool, quake: &Quake, wave: Option<&Wave>| {
+        let on = Pixmap::decode_png(&draw(quake, &[], &stations(), ours, wave).unwrap()).unwrap();
+        // on the last line, right of the longest that BMKG's part of it can be here
+        (400..560).any(|x| (565..590).any(|y| on.pixel(x, y).unwrap().red() > 140))
+    };
+    let marked = |quake: &Quake, wave: Option<&Wave>| marked_if(true, quake, wave);
+    let (sunda, kuril) = (quake(-6.261, 104.235, ""), quake(43.893, 147.637, ""));
+    assert!(marked(&sunda, None));
+    assert!(!marked_if(false, &sunda, None), "BMKG named them");
+    assert!(!marked(&kuril, None), "no station near");
+    let flores = quake(-8.41, 121.39, "");
+    let gauges = [gauge(-8.52, 121.85, 0.94)];
+    let wave = |map: bool, gauges| Wave {
+        title: "Tsunami warning",
+        number: Some("PD-1"),
+        sea: map.then(|| read(FIRST).unwrap()),
+        arrival: None,
+        gauges,
+    };
+    assert!(marked(&flores, Some(&wave(true, &[]))));
+    assert!(!marked_if(false, &flores, Some(&wave(true, &[]))));
+    assert!(
+        !marked(&flores, Some(&wave(true, &gauges))),
+        "it shows what was measured"
+    );
+    assert!(marked(&flores, Some(&wave(false, &gauges))));
 }
 
 #[test]
@@ -105,7 +137,7 @@ fn a_tsunami_with_the_sea_and_what_was_measured() {
             arrival: maps.and_then(|(_, _, (lat, lon))| Arrival::of(lat, lon, 7.4)),
             gauges,
         };
-        let png = draw(&flores, &[], &stations(), Some(&wave)).unwrap();
+        let png = draw(&flores, &[], &stations(), true, Some(&wave)).unwrap();
         assert!(png.len() < 600_000, "{name}: {} bytes", png.len());
         if let Ok(folder) = std::env::var("PICTURES") {
             std::fs::write(format!("{folder}/{name}.png"), &png).unwrap();
@@ -171,7 +203,7 @@ fn a_cut_off_map_never_ends_like_a_shore() {
             gauges: &[],
         };
         let mindanao = quake(at.0, at.1, "Mindanao, Philippines");
-        let png = draw(&mindanao, &[], &stations(), Some(&wave)).unwrap();
+        let png = draw(&mindanao, &[], &stations(), true, Some(&wave)).unwrap();
         if let Ok(folder) = std::env::var("PICTURES") {
             std::fs::write(format!("{folder}/{name}.png"), &png).unwrap();
         }
@@ -214,10 +246,10 @@ fn the_quakes_of_the_days_before() {
     newest.time = week.iter().map(|q| q.time).max().unwrap() + 5 * 60_000;
     let (days, older): (Vec<Quake>, Vec<Quake>) =
         week.into_iter().partition(|q| newest.time - q.time < BEFORE);
-    let bare = draw(&newest, &[], &stations(), None).unwrap();
-    let png = draw(&newest, &days, &stations(), None).unwrap();
+    let bare = draw(&newest, &[], &stations(), true, None).unwrap();
+    let png = draw(&newest, &days, &stations(), true, None).unwrap();
     assert!(png.len() < 300_000 && png != bare, "{} bytes", png.len());
-    assert!(!older.is_empty() && draw(&newest, &older, &stations(), None).unwrap() == bare);
+    assert!(!older.is_empty() && draw(&newest, &older, &stations(), true, None).unwrap() == bare);
     if let Ok(folder) = std::env::var("PICTURES") {
         std::fs::write(format!("{folder}/days-banda.png"), &png).unwrap();
         for (name, lat, lon, mag) in [
@@ -234,6 +266,7 @@ fn the_quakes_of_the_days_before() {
                 },
                 &days,
                 &stations(),
+                true,
                 None,
             );
             std::fs::write(format!("{folder}/{name}.png"), png.unwrap()).unwrap();

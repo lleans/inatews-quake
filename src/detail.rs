@@ -2,8 +2,9 @@
 
 use futures_util::future::join_all;
 
+use crate::catalog::gap;
 use crate::files;
-use crate::model::{Alert, DetailImage, Quake, QuakeDetail};
+use crate::model::{Alert, DetailImage, Quake, QuakeDetail, Revision};
 use crate::narrative;
 use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND};
 use crate::upstream::{self, Got};
@@ -40,13 +41,33 @@ pub struct Files {
     pub incomplete: bool,
 }
 
-pub fn assemble(mut quake: Quake, alerts: Vec<Alert>, files: Files) -> QuakeDetail {
+/// BMKG's second system writes the history and the moment tensor, and it numbers quakes for itself: 33 of 563 histories
+/// were about another quake than the list has under that id. Solutions move, by up to 160 km, so one that fits is enough.
+fn is_about(quake: &Quake, revisions: &[Revision]) -> bool {
+    revisions.iter().any(|r| {
+        let time = r.at - (r.minutes_after * MINUTE as f64) as Ms;
+        let solution = r.lat.zip(r.lon).map(|(lat, lon)| (time, lat, lon));
+        solution.is_some_and(|s| gap(quake, &s).is_some())
+    })
+}
+
+pub fn assemble(mut quake: Quake, alerts: Vec<Alert>, mut files: Files) -> QuakeDetail {
     let read = |body: &Option<Vec<u8>>| body.clone().unwrap_or_default();
+    let mut revisions = files::revisions(&read(&files.history));
+    if !is_about(&quake, &revisions) {
+        // the history can also be missing. The tensor's text has a time and place of its own (130 of 130 had)
+        let own = files::tensor_origin(&read(&files.tensor));
+        if !own.map_or(revisions.is_empty(), |own| gap(&quake, &own).is_some()) {
+            files.tensor = None;
+            files.images.retain(|i| i.kind != "tensor");
+        }
+        revisions.clear();
+    }
     let (focal, inner_id) = files::focal(&read(&files.focal));
     // older quakes have left the lists that join the two id systems, but this file names both
     quake.bmg_id = quake.bmg_id.or(inner_id);
     QuakeDetail {
-        revisions: files::revisions(&read(&files.history)),
+        revisions,
         felt: files::felt_places(quake.felt.as_deref().unwrap_or_default()),
         shaking: files::station_shaking(&read(&files.stations), (quake.lat, quake.lon)),
         focal,
@@ -246,6 +267,68 @@ mod tests {
             include_str!("../tests/fixtures/quake-bmg2026zazw.json"),
         );
         assert!(got.get("incomplete").is_none(), "only present when true");
+    }
+
+    #[test]
+    fn files_that_another_quake_has_under_the_same_id_count_as_not_published() {
+        let got = |id: &str, history: &[u8], tensor: &[u8]| {
+            let (q, alerts) = quake(id);
+            let image = |kind| DetailImage {
+                kind,
+                url: String::new(),
+            };
+            let files = Files {
+                history: Some(history.to_vec()),
+                tensor: Some(tensor.to_vec()),
+                images: vec![image("shakemap"), image("tensor")],
+                ..Files::default()
+            };
+            let d = assemble(q, alerts, files);
+            (d.revisions.len(), d.tensor.is_some(), d.images.len())
+        };
+        // an M2.9 in the Flores Sea; its file is about the M4.6 off Java, 8 seconds later and the next in the list
+        let history = include_bytes!("../tests/samples/history.bmg2026ysvf.txt");
+        assert_eq!(got("bmg2026ysvf", history, b""), (0, false, 1));
+        assert_eq!(got("bmg2026ysvg", history, b""), (2, false, 2));
+        // an M4.8 near the Mariana Islands; both files are about an M5.9 near Antarctica
+        let history = include_bytes!("../tests/samples/history.bmg2026veiq.txt");
+        let tensor = include_bytes!("../tests/samples/mt.bmg2026veiq.txt");
+        assert_eq!(got("bmg2026veiq", history, tensor), (0, false, 1));
+        // the right ones, although only the first solutions are near: the last one and the tensor are 160 km away
+        let history = include_bytes!("../tests/samples/history.bmg2026uarb.txt");
+        let tensor = include_bytes!("../tests/samples/mt.bmg2026uarb.txt");
+        assert_eq!(got("bmg2026uarb", history, tensor), (2, true, 2));
+    }
+
+    #[test]
+    fn a_moment_tensor_is_checked_without_a_history_too() {
+        let got = |id: &str, history: &[u8], tensor: &[u8]| {
+            let (q, alerts) = quake(id);
+            let image = DetailImage {
+                kind: "tensor",
+                url: String::new(),
+            };
+            let files = Files {
+                history: Some(history.to_vec()).filter(|h| !h.is_empty()),
+                tensor: Some(tensor.to_vec()),
+                images: vec![image],
+                ..Files::default()
+            };
+            let d = assemble(q, alerts, files);
+            (d.revisions.len(), d.tensor.is_some(), d.images.len())
+        };
+        let right = include_bytes!("../tests/samples/mt.bmg2026yrvr.txt");
+        assert_eq!(got("bmg2026yrvr", b"", right), (0, true, 1));
+        // about an M5.9 near Antarctica, not the M4.8 near the Mariana Islands
+        let wrong = include_bytes!("../tests/samples/mt.bmg2026veiq.txt");
+        assert_eq!(got("bmg2026veiq", b"", wrong), (0, false, 0));
+        // it says itself that it is right, whatever the history is about
+        let history = include_bytes!("../tests/samples/history.bmg2026veiq.txt");
+        assert_eq!(got("bmg2026yrvr", history, right), (0, true, 1));
+        // without a time and place of its own there is nothing to check it by, but a history
+        let text = String::from_utf8_lossy(right).replace("OT:", "");
+        assert_eq!(got("bmg2026yrvr", b"", text.as_bytes()), (0, true, 1));
+        assert_eq!(got("bmg2026yrvr", history, text.as_bytes()), (0, false, 0));
     }
 
     #[test]

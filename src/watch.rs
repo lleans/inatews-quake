@@ -5,11 +5,12 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::catalog::{Placed, gap_within};
 use crate::model::{Quake, Tsunami};
-use crate::template;
 use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND, format as iso_text, iso_opt};
 use crate::towns::{km, nearest};
 use crate::tsunami::Warned;
+use crate::{discord, template};
 
 const MAX_WATCHES: usize = 20;
 const MAX_HOOKS: usize = 3;
@@ -20,6 +21,16 @@ const MAX_NAME: usize = 60;
 const MAX_HEADLINE: usize = 500;
 /// How far "near" reaches, as on the website.
 const NEAR_KM: f64 = 300.0;
+/// BMKG's first magnitude of a quake is often a little low, and a better one can take a quarter of an hour: 2.73 became
+/// 3.0, 2.68 became 2.9. So the first one counts from this much below an alert's minimum. From M3.5 that tells 93
+/// instead of 86 of 100 quakes at first sight. The price is about 15 more messages a week, if the area is all of
+/// Indonesia (172 without it). With 0.2 it would be 37.
+pub const EARLY: f64 = 0.1;
+/// BMKG's list can have a quake under two ids that nothing joins, as bmg2026ysyi and bmg2026ysyh, 0.1 s and 1 km apart.
+/// The next closest entries of that week, 22 s apart, were two quakes. Within this time and distance (km) it is one.
+const TWICE: (Ms, f64) = (10 * SECOND, 50.0);
+/// Unless it is this much stronger than what was told: that is news, whatever it is.
+const STRONGER: f64 = 1.0;
 /// Older quakes that BMKG adds late are not worth an alarm, unless its tsunami warning is in force.
 const RECENT: Ms = 30 * MINUTE;
 /// For everything about a tsunami. A warning can last most of a day.
@@ -30,6 +41,15 @@ const HIGHER: (f64, f64) = (0.2, 1.25);
 const RETRY: [Ms; 4] = [10 * SECOND, 30 * SECOND, 2 * MINUTE, 10 * MINUTE];
 /// Sent in one round, to stay far below the 50 requests one run may make.
 const PER_ROUND: usize = 12;
+/// A message at Discord follows BMKG's revisions for so long after the quake. Many come on the next day: of the quakes in
+/// BMKG's list that were 6 to 12 hours old, 42 % got another magnitude later, 10 % of those a day old, and 1 % after two.
+pub const EDIT_FOR: Ms = 2 * DAY;
+/// And at most this often: at first the values can change every few seconds.
+const EDIT_EVERY: Ms = MINUTE;
+/// Edits in one run. Each takes up to three requests: it may need a new picture.
+const EDITS: usize = 4;
+/// Messages that are followed at the same time, the last ones. They are stored, and what is stored must stay small.
+const MAX_POSTS: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -109,6 +129,15 @@ pub struct Watch {
     since: Ms,
 }
 
+impl Watch {
+    /// Whether the quake is strong enough. One without a magnitude is looked at again when BMKG adds it.
+    fn takes(&self, quake: &Quake) -> bool {
+        // and a hair more, as 4.2 - 0.1 is a little over 4.1 for a computer
+        let below = if quake.revised { 0.0 } else { EARLY + 1e-9 };
+        quake.mag.is_some_and(|m| m >= self.min_mag - below)
+    }
+}
+
 /// What the owner sends to make or change an alert.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -162,6 +191,21 @@ impl News {
     }
 }
 
+/// A message about a quake at Discord, which can be edited.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Post {
+    hook: String,
+    /// Discord's.
+    id: String,
+    /// What it says, as `says` gives it.
+    says: u64,
+    /// The quake's `stamp` when the two were last compared.
+    seen: i64,
+    /// Not to be edited before this.
+    at: Ms,
+    tries: usize,
+}
+
 /// BMKG's three classes. Its levels Waspada, Siaga and Awas mean these heights.
 pub const EXPECTED: [&str; 3] = ["under 0.5 m", "0.5\u{2013}3 m", "over 3 m"];
 
@@ -170,6 +214,9 @@ struct Told {
     watch: String,
     /// All ids of the quake and of its tsunami: BMKG lists one under several, and they arrive one after the other.
     ids: Vec<String>,
+    /// Time and place by BMKG's latest word, and the magnitude as it was told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    struck: Option<((Ms, f64, f64), f64)>,
     at: Ms,
     tsunami: bool,
     /// What the tsunami messages said so far: BMKG's level, the highest measurement, and that it is over.
@@ -179,6 +226,8 @@ struct Told {
     highest: f64,
     #[serde(default)]
     ended: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    posts: Vec<Post>,
 }
 
 /// Whether BMKG's warning is there and has not ended. The message that ends it can be at another entry of the quake.
@@ -188,6 +237,21 @@ fn in_force(quake: &Quake, warned: Option<&Warned>) -> bool {
 }
 
 impl Told {
+    fn is_about(&self, quake: &Quake) -> bool {
+        let named = |id: &String| *id == quake.id || quake.wib_ids.contains(id);
+        self.ids.iter().any(named)
+    }
+
+    /// Whether it must be the quake that was told, although no id says so. One without a magnitude is looked at again
+    /// when BMKG adds it.
+    fn is_twice(&self, quake: &Quake) -> bool {
+        self.struck.is_some_and(|(place, mag)| {
+            // a hair less, as 8.2 - 7.2 is a little under 1 for a computer
+            quake.mag.is_some_and(|m| m - mag < STRONGER - 1e-9)
+                && gap_within(&place, quake, TWICE.0, TWICE.1).is_some()
+        })
+    }
+
     /// What there is to say now that was not said yet. It counts as said from here on.
     fn news(&mut self, quake: &Quake, warned: Option<&Warned>) -> Option<News> {
         quake.tsunami.as_ref()?;
@@ -230,6 +294,25 @@ pub struct Task {
     at: Ms,
 }
 
+/// A message at Discord that no longer says what BMKG says.
+pub struct Edit {
+    watch: String,
+    /// The alert's, as is its name: the owner may have changed both since the message was sent.
+    pub hook: Hook,
+    pub name: String,
+    pub quake: Quake,
+    /// Discord's id of the message.
+    pub id: String,
+    /// What it says after this, and the quake's `stamp` then.
+    says: u64,
+    seen: i64,
+}
+
+/// Whether what failed with this status can work later. None: there was no answer.
+pub fn may_pass(status: Option<u16>) -> bool {
+    matches!(status, None | Some(408 | 425 | 429 | 500..))
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Watchdog {
     watches: Vec<Watch>,
@@ -243,7 +326,7 @@ pub fn is_id(id: &str) -> bool {
 }
 
 /// The host of an https address, and the port if it names one.
-fn server(address: &str) -> Option<(&str, Option<&str>)> {
+pub fn server(address: &str) -> Option<(&str, Option<&str>)> {
     let (scheme, rest) = address.split_once("://")?;
     let server = rest.split(['/', '?', '#']).next()?;
     let with_port = server.split_once(':').map(|(host, port)| (host, Some(port)));
@@ -339,6 +422,13 @@ impl Watchdog {
         if !watch.on {
             self.tasks.retain(|t| t.watch != id);
         }
+        // at another address is another channel: what the old one got stays as it is
+        let address =
+            |watch: &Watch, id: &str| Some(watch.hooks.iter().find(|h| h.id == id)?.address.clone());
+        for told in self.told.iter_mut().filter(|t| t.watch == id) {
+            let was = |post: &Post| address(old.as_ref()?, &post.hook);
+            told.posts.retain(|post| was(post) == address(&watch, &post.hook));
+        }
         match self.watches.iter_mut().find(|w| w.id == id) {
             Some(place) => *place = watch,
             None => self.watches.push(watch),
@@ -361,7 +451,8 @@ impl Watchdog {
         warned: impl Fn(&Quake) -> Option<Warned>,
         now: Ms,
     ) -> bool {
-        self.told.retain(|t| now - t.at < DAY);
+        let keep = |t: &Told| if t.posts.is_empty() { DAY } else { EDIT_FOR };
+        self.told.retain(|t| now - t.at < keep(t));
         let mut added = false;
         for quake in quakes {
             let warned = quake.tsunami.as_ref().and_then(|_| warned(quake));
@@ -370,18 +461,22 @@ impl Watchdog {
                 .chain(warned.iter().flat_map(|w| &w.ids))
                 .collect();
             for watch in self.watches.iter().filter(|w| w.on) {
+                let named = |t: &Told| t.ids.iter().any(|id| ids.contains(id));
                 // when the list has a quake twice, both can have been told before the warning
                 let told = self
                     .told
                     .iter_mut()
-                    .filter(|t| t.watch == watch.id && t.ids.iter().any(|id| ids.contains(id)))
-                    .max_by_key(|t| t.tsunami);
+                    .filter(|t| t.watch == watch.id && (named(t) || t.is_twice(quake)))
+                    .max_by_key(|t| (named(t), t.tsunami));
                 let mut unwarned = Vec::new();
                 let (event, news) = match told {
                     Some(told) => {
                         let new = ids.iter().filter(|id| !told.ids.contains(id));
                         let new: Vec<String> = new.map(|id| id.to_string()).collect();
                         told.ids.extend(new);
+                        if let Some((place, _)) = &mut told.struck {
+                            *place = quake.at();
+                        }
                         if now - quake.time > TSUNAMI_RECENT {
                             continue;
                         }
@@ -402,21 +497,19 @@ impl Watchdog {
                         } else {
                             age <= RECENT && quake.first_seen >= watch.since
                         };
-                        // one without a magnitude is looked at again when BMKG adds it
-                        if !new
-                            || quake.mag.is_none_or(|m| m < watch.min_mag)
-                            || !watch.area.contains((quake.lat, quake.lon))
-                        {
+                        if !new || !watch.takes(quake) || !watch.area.contains((quake.lat, quake.lon)) {
                             continue;
                         }
                         let mut told = Told {
                             watch: watch.id.clone(),
                             ids: ids.iter().map(|id| id.to_string()).collect(),
+                            struck: quake.mag.map(|mag| (quake.at(), mag)),
                             at: now,
                             tsunami: false,
                             step: 0,
                             highest: 0.0,
                             ended: false,
+                            posts: Vec::new(),
                         };
                         let news = told.news(quake, warned.as_ref());
                         self.told.push(told);
@@ -471,6 +564,113 @@ impl Watchdog {
         self.note(&task.watch, &task.hook, sent);
     }
 
+    /// Notes the message that Discord made of a task about a quake, so that it can follow BMKG's revisions. `address` is
+    /// where it went; `says` and `seen` belong to the quake as the message has it.
+    pub fn posted(&mut self, task: &Task, address: &str, id: String, says: u64, seen: Ms, now: Ms) {
+        let watch = self.get(&task.watch);
+        let hook = watch.and_then(|w| w.hooks.iter().find(|h| h.id == task.hook));
+        // while it was on its way, the owner may have changed the address or removed the alert
+        if hook.is_none_or(|h| h.address != address) {
+            return;
+        }
+        let about = |t: &&mut Told| t.watch == task.watch && t.ids.contains(&task.quake);
+        if let Some(told) = self.told.iter_mut().find(about) {
+            told.posts.push(Post {
+                hook: task.hook.clone(),
+                id,
+                says,
+                seen,
+                at: now + EDIT_EVERY,
+                tries: 0,
+            });
+        }
+        if self.told.iter().map(|t| t.posts.len()).sum::<usize>() > MAX_POSTS
+            && let Some(oldest) = self.told.iter_mut().find(|t| !t.posts.is_empty())
+        {
+            oldest.posts.remove(0);
+        }
+    }
+
+    /// Whether there are messages that BMKG could overtake.
+    pub fn follows(&self, now: Ms) -> bool {
+        self.told
+            .iter()
+            .any(|t| !t.posts.is_empty() && now - t.at < EDIT_FOR)
+    }
+
+    /// The messages that BMKG has overtaken, the newest first and as many as fit in one run. It can be called again and
+    /// again: they are compared only when BMKG has changed their quake or its list of stations. `listed` gives the
+    /// version of that list.
+    pub fn outdated(
+        &mut self,
+        quakes: &[&Quake],
+        listed: impl Fn(&Quake) -> Option<i64>,
+        site: &str,
+        now: Ms,
+    ) -> Vec<Edit> {
+        let mut edits = Vec::new();
+        for told in self.told.iter_mut().rev().filter(|t| !t.posts.is_empty()) {
+            let watch = self.watches.iter().find(|w| w.on && w.id == told.watch);
+            // of a quake that the list has twice for a while, the entry that changed last. When BMKG's alert goes from
+            // one to the other, both change at once, and the one that has it now counts
+            let about = quakes
+                .iter()
+                .filter(|q| told.is_about(q))
+                .max_by_key(|q| (q.updated_at, q.wib_ids.len()));
+            let (Some(watch), Some(&quake)) = (watch, about) else {
+                continue;
+            };
+            // all news of a tsunami is a message of its own, and those are left alone
+            if quake.tsunami.is_some() || now - quake.time > EDIT_FOR {
+                continue;
+            }
+            let listed = listed(quake);
+            let seen = stamp(quake, listed);
+            let changed = |post: &&mut Post| post.at <= now && post.seen != seen;
+            for post in told.posts.iter_mut().filter(changed) {
+                let Some(hook) = watch.hooks.iter().find(|h| h.id == post.hook) else {
+                    continue;
+                };
+                let says = says(hook, quake, &watch.name, site, listed);
+                if says == post.says {
+                    (post.seen, post.tries) = (seen, 0);
+                } else if edits.len() < EDITS {
+                    edits.push(Edit {
+                        watch: watch.id.clone(),
+                        hook: hook.clone(),
+                        name: watch.name.clone(),
+                        quake: quake.clone(),
+                        id: post.id.clone(),
+                        says,
+                        seen,
+                    });
+                }
+            }
+        }
+        edits
+    }
+
+    /// How an edit went. A refusal is final: most often the owner has deleted the message. One that failed is tried
+    /// again after the same waits as a new message, and then every hour for as long as the message is followed: Discord
+    /// allows few edits of a message that is older than an hour, and only says "try again later".
+    pub fn edited(&mut self, edit: &Edit, status: Option<u16>, now: Ms) {
+        for told in self.told.iter_mut().filter(|t| t.watch == edit.watch) {
+            told.posts.retain_mut(|post| {
+                if post.id != edit.id {
+                    return true;
+                }
+                if may_pass(status) {
+                    let wait = RETRY.get(post.tries).unwrap_or(&HOUR);
+                    (post.tries, post.at) = (post.tries + 1, now + wait);
+                    return true;
+                }
+                (post.says, post.seen) = (edit.says, edit.seen);
+                (post.tries, post.at) = (0, now + EDIT_EVERY);
+                status.is_some_and(|s| (200..300).contains(&s))
+            });
+        }
+    }
+
     pub fn note(&mut self, watch: &str, hook: &str, sent: Sent) {
         let watch = self.watches.iter_mut().find(|w| w.id == watch);
         if let Some(hook) = watch.and_then(|w| w.hooks.iter_mut().find(|h| h.id == hook)) {
@@ -518,17 +718,48 @@ pub const PRESETS: [(&str, &str); 4] = [
 ];
 
 /// The message for this address that is known to work.
-pub fn standard(address: &str) -> &'static str {
-    let host = server(address).map(|(host, _)| host.to_ascii_lowercase());
-    let name = match host.unwrap_or_default().as_str() {
-        "discord.com" | "discordapp.com" | "ptb.discord.com" | "canary.discord.com" => "Discord",
-        "hooks.slack.com" => "Slack",
+fn standard(address: &str) -> &'static str {
+    let name = match server(address) {
+        Some((host, _)) if discord::is_host(host) => "Discord",
+        Some((host, _)) if host.eq_ignore_ascii_case("hooks.slack.com") => "Slack",
         _ => "JSON",
     };
     PRESETS
         .iter()
         .find(|(n, _)| *n == name)
         .map_or("{}", |(_, text)| *text)
+}
+
+/// The finished message. With a second value it is the standard one, as the owner's own failed for that reason: an alert
+/// must not be lost to a typing mistake.
+pub fn written(hook: &Hook, data: &Value) -> (String, Option<String>) {
+    match template::message(&hook.template, data) {
+        Ok(message) => (message, None),
+        Err(why) => (
+            template::message(standard(&hook.address), data).unwrap_or_else(|_| "{}".into()),
+            Some(describe(&why)),
+        ),
+    }
+}
+
+/// A fingerprint of the message about a quake. The address of its picture is another one after every upload. In its
+/// place stands what changes the picture alone: the version of BMKG's list of the stations that recorded the quake.
+pub fn says(hook: &Hook, quake: &Quake, name: &str, site: &str, listed: Option<i64>) -> u64 {
+    let stations = listed.map_or_else(String::new, |version| version.to_string());
+    let (message, _) = written(hook, &data(None, quake, name, site, &stations));
+    fingerprint(&message)
+}
+
+/// FNV-1a. Rust's own may change with its version, and these are stored.
+pub fn fingerprint(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Another number whenever BMKG has changed the quake or its list of stations, as both only grow.
+pub fn stamp(quake: &Quake, listed: Option<i64>) -> i64 {
+    quake.updated_at + listed.unwrap_or_default()
 }
 
 /// "Banda Sea", or the nearest town when BMKG only wrote a sentence in Indonesian.

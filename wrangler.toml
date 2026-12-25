@@ -53,3 +53,8 @@ directory = "./static"
 [observability]
 enabled = true
 head_sampling_rate = 1
+
+# Never traces: they record the full address of every outgoing request, and a webhook's address holds its token.
+# Cloudflare plans to switch them on together with the logs above, at a later compatibility_date.
+[observability.traces]
+enabled = false

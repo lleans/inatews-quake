@@ -1,0 +1,3 @@
+# Timestamp(UTC), +OT (minutes, decimal), Latitude, Longitude, Depth, PhaseCount, MagType, Magnitude, MagCount, Status
+2026-12-18 20:03:33|    1.48|  -7.53| 105.26|     10|   21|           M| 4.61|   17|A
+2026-12-18 20:10:16|    8.15|  -7.34| 105.29|     50|  123|           M| 4.83|   65|M

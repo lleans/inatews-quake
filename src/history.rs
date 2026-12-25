@@ -116,6 +116,15 @@ impl History {
         true
     }
 
+    /// BMKG's newest list under these alert ids, with its version. It must be `about` their quake by its own heading.
+    pub fn list(&self, ids: &[String], about: &impl Placed) -> Option<(i64, &StationReport)> {
+        ids.iter()
+            .filter_map(|id| self.lists.get(id))
+            .filter(|stored| gap(about, &stored.report).is_some())
+            .max_by_key(|stored| stored.version)
+            .map(|stored| (stored.version, &stored.report))
+    }
+
     /// Lists of the same quake, newest upload first. The same rule decides here as for quakes and alerts.
     fn by_quake(&self) -> Vec<Vec<(&String, &StationReport)>> {
         let mut lists: Vec<_> = self.lists.iter().collect();
@@ -271,6 +280,26 @@ mod tests {
                 "{code}: newest first, each quake once"
             );
         }
+    }
+
+    #[test]
+    fn a_quake_has_the_newest_list_that_is_about_it() {
+        let h = filled();
+        let list = |ids: &[&str], time: &str, lat: f64| {
+            let ids: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
+            let (version, report) = h.list(&ids, &(parse_utc(time).unwrap(), lat, 121.4))?;
+            Some((version, report.stations.len()))
+        };
+        let mbay = ["20260815045823", "20260815064918", "20260815050954"];
+        assert_eq!(list(&mbay, "2026-08-14 21:58:24", -8.4), Some((4, 56)));
+        assert_eq!(
+            list(&mbay[..1], "2026-08-14 21:58:24", -8.4).map(|l| l.0),
+            Some(2)
+        );
+        assert!(list(&["20260815045824"], "2026-08-14 21:58:24", -8.4).is_none());
+        // the id is right, but the list is about something else
+        assert!(list(&mbay, "2026-08-14 22:58:24", -8.4).is_none());
+        assert!(list(&mbay, "2026-08-14 21:58:24", -2.4).is_none());
     }
 
     #[test]

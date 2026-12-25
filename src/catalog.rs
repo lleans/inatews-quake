@@ -72,6 +72,9 @@ struct AlertEntry {
 struct Seen {
     first: Ms,
     updated: Ms,
+    /// As in `Quake`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    revised: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -333,6 +336,7 @@ impl Catalog {
             };
             quake.first_seen = previous.iter().map(|q| q.first_seen).min().unwrap_or(now);
             quake.updated_at = old.updated_at;
+            quake.revised = previous.iter().any(|q| q.revised) || is_revision(old, quake);
             let changed = differences(old, quake);
             if !changed.is_empty() {
                 quake.updated_at = now;
@@ -349,6 +353,7 @@ impl Catalog {
                     Seen {
                         first: q.first_seen,
                         updated: q.updated_at,
+                        revised: q.revised,
                     },
                 )
             })
@@ -406,6 +411,7 @@ impl Catalog {
             self.seen.get(id).copied().unwrap_or(Seen {
                 first: now,
                 updated: now,
+                revised: false,
             })
         };
         self.quakes = self
@@ -467,6 +473,7 @@ impl Catalog {
                     seen: Seen {
                         first: q.first_seen,
                         updated: q.updated_at,
+                        revised: q.revised,
                     },
                 };
                 let mut ids = q.wib_ids.clone();
@@ -518,7 +525,19 @@ pub trait Placed {
     fn at(&self) -> (Ms, f64, f64);
 }
 
+impl Placed for (Ms, f64, f64) {
+    fn at(&self) -> (Ms, f64, f64) {
+        *self
+    }
+}
+
 impl Placed for Inner {
+    fn at(&self) -> (Ms, f64, f64) {
+        (self.time, self.lat, self.lon)
+    }
+}
+
+impl Placed for Quake {
     fn at(&self) -> (Ms, f64, f64) {
         (self.time, self.lat, self.lon)
     }
@@ -556,7 +575,11 @@ fn merge(inner: Option<&Inner>, alerts: &[&AlertRecord], seen: &impl Fn(&str) ->
     };
     let id = inner.map(|q| &q.id).or(newest.map(|a| &a.alert.wib_id))?.clone();
     let named = inner.map(|q| q.place.as_str()).filter(|p| !p.is_empty());
-    let Seen { first, updated } = seen(&id);
+    let Seen {
+        first,
+        updated,
+        revised,
+    } = seen(&id);
     Some(Quake {
         bmg_id: inner.map(|q| q.id.clone()),
         wib_ids: alerts.iter().map(|a| a.alert.wib_id.clone()).collect(),
@@ -593,6 +616,7 @@ fn merge(inner: Option<&Inner>, alerts: &[&AlertRecord], seen: &impl Fn(&str) ->
             }),
         first_seen: first,
         updated_at: updated,
+        revised,
         id,
     })
 }
@@ -604,6 +628,13 @@ pub fn is_tsunami(alert: &Alert) -> bool {
 /// Whether BMKG says with this message that the tsunami warning has ended.
 pub fn closes(alert: &Alert) -> bool {
     alert.subject.contains("PD-4") || alert.headline.to_lowercase().contains("berakhir")
+}
+
+/// Whether BMKG changed what it had said about the quake itself. Its first magnitude is no such change, and neither is
+/// what else comes later: a felt report, a tsunami message, another id, more stations.
+fn is_revision(old: &Quake, new: &Quake) -> bool {
+    let values = |q: &Quake| (q.time, q.lat, q.lon, q.depth, q.mag);
+    old.mag.is_some() && values(old) != values(new)
 }
 
 /// Contract field names that differ. `firstSeen` and `updatedAt` are ours, not BMKG's, so they never count.

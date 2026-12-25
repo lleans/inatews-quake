@@ -1,5 +1,6 @@
 //! Requests to BMKG's bucket and GFZ. Only fixed file names and checked ids ever reach an address.
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use futures_util::future::{Either, select};
@@ -9,6 +10,7 @@ use worker::{
     Response, ResponseBody,
 };
 
+use crate::discord::{self, Webhook};
 use crate::time::{Ms, SECOND};
 
 /// `BMKG_BASE` is read when compiling, for tests against a stand-in server. A deployed Worker has no switch.
@@ -18,6 +20,8 @@ const BUCKET: &str = match option_env!("BMKG_BASE") {
 };
 /// The largest file is BMKG's 7-day list, about 0.4 MB.
 const MAX_BYTES: u64 = 5_000_000;
+/// Discord answers with the whole message, at most some 50 KB.
+const MAX_ANSWER: u64 = 100_000;
 const FILE_TIMEOUT: Ms = 8 * SECOND;
 
 /// A file that may not exist.
@@ -85,17 +89,21 @@ async fn run<T>(
     }
 }
 
-async fn body(mut response: Response) -> worker::Result<Vec<u8>> {
+async fn body(response: Response) -> worker::Result<Vec<u8>> {
+    body_within(response, MAX_BYTES).await
+}
+
+async fn body_within(mut response: Response, max: u64) -> worker::Result<Vec<u8>> {
     let length = response
         .headers()
         .get("content-length")?
         .and_then(|v| v.parse::<u64>().ok());
-    if length.is_some_and(|n| n > MAX_BYTES) {
+    if length.is_some_and(|n| n > max) {
         return Err(too_large());
     }
     // the header may be missing or wrong, so the bytes are counted as they arrive
     match response.body() {
-        ResponseBody::Stream(_) => capped(response.stream()?, MAX_BYTES).await,
+        ResponseBody::Stream(_) => capped(response.stream()?, max).await,
         _ => response.bytes().await,
     }
 }
@@ -214,7 +222,8 @@ async fn file(method: Method, path: &str) -> Got {
     })
 }
 
-/// GFZ's answer as text. None when it has nothing for this time and place (204 or 404).
+/// GFZ's answer as text. None when it has nothing for this time and place. That is 204: by the FDSN's rules, 404 means
+/// it only on request, and is a fault of the service otherwise.
 pub async fn gfz(url: &str) -> Result<Option<String>, String> {
     send(
         Method::Get,
@@ -222,7 +231,7 @@ pub async fn gfz(url: &str) -> Result<Option<String>, String> {
         None,
         40 * SECOND,
         async |response: Response| match response.status_code() {
-            204 | 404 => Ok(None),
+            204 => Ok(None),
             200 => Ok(Some(String::from_utf8_lossy(&body(response).await?).into_owned())),
             status => Err(worker::Error::RustError(format!("status {status}"))),
         },
@@ -230,29 +239,65 @@ pub async fn gfz(url: &str) -> Result<Option<String>, String> {
     .await
 }
 
-/// A POST that is not followed anywhere else.
-fn post(url: &str, kind: &str, body: worker::wasm_bindgen::JsValue) -> worker::Result<Request> {
+/// A request with a body, which is not followed anywhere else.
+fn with_body(
+    method: Method,
+    url: &str,
+    kind: &str,
+    body: worker::wasm_bindgen::JsValue,
+) -> worker::Result<Request> {
     let headers = Headers::new();
     headers.set("Content-Type", kind)?;
     // a Worker sends none by itself, and some servers refuse that
     headers.set("User-Agent", "earthquake-alert/1.0")?;
     let mut init = RequestInit::new();
-    init.with_method(Method::Post)
+    init.with_method(method)
         .with_headers(headers)
         .with_body(Some(body))
         .with_redirect(RequestRedirect::Manual);
     Request::new_with_init(url, &init)
 }
 
-/// Sends a message to a webhook and returns the status. The address is a secret, so it is in no error text.
-pub async fn send_message(address: &str, message: &str) -> Result<u16, &'static str> {
+const HOOK_TIMEOUT: Ms = 10 * SECOND;
+
+/// The address of a webhook is a secret, so it is in no error text.
+fn to_webhook(method: Method, address: &str, message: &str) -> Result<Request, &'static str> {
     let address = match option_env!("HOOK_BASE") {
-        Some(test_server) => address.replacen("https://hook.test", test_server, 1),
+        Some(test_server) => ["https://hook.test", "https://discord.com"]
+            .iter()
+            .fold(address.to_string(), |at, host| at.replacen(host, test_server, 1)),
         None => address.to_string(),
     };
-    let request =
-        post(&address, "application/json", message.into()).map_err(|_| "the address is not usable")?;
-    run(request, 10 * SECOND, async |response: Response| {
+    with_body(method, &address, "application/json", message.into()).map_err(|_| "the address is not usable")
+}
+
+/// Sends a message to a webhook. Returns the status and, from Discord, the id under which it can be edited.
+pub async fn send_message(address: &str, message: &str) -> Result<(u16, Option<String>), &'static str> {
+    let at_discord = Webhook::of(address);
+    let to = at_discord
+        .as_ref()
+        .map_or_else(|| address.to_string(), Webhook::to_send);
+    let request = to_webhook(Method::Post, &to, message)?;
+    // known before the rest of the answer: a message that was taken must not go out again because that is late or odd
+    let status = Cell::new(None);
+    let id = run(request, HOOK_TIMEOUT, async |response: Response| {
+        let answered = response.status_code();
+        status.set(Some(answered));
+        if at_discord.is_none() || !(200..300).contains(&answered) {
+            return Ok(None);
+        }
+        Ok(discord::message_id(&body_within(response, MAX_ANSWER).await?))
+    })
+    .await;
+    let status = status.get().ok_or("no answer")?;
+    Ok((status, id.ok().flatten()))
+}
+
+/// Replaces a message at Discord, which notifies nobody. Returns the status.
+pub async fn edit_message(address: &str, id: &str, message: &str) -> Result<u16, &'static str> {
+    let to = Webhook::of(address).ok_or("not Discord")?.to_edit(id);
+    let request = to_webhook(Method::Patch, &to, &discord::whole(message))?;
+    run(request, HOOK_TIMEOUT, async |response: Response| {
         Ok(response.status_code())
     })
     .await
@@ -277,7 +322,13 @@ pub async fn upload(name: &str, png: &[u8]) -> Result<String, String> {
     let form = [head.as_bytes(), png, tail.as_bytes()].concat();
     let form = worker::js_sys::Uint8Array::from(form.as_slice());
     let kind = format!("multipart/form-data; boundary={EDGE}");
-    let request = post(&format!("{PICTURE_HOST}/upload"), &kind, form.into()).map_err(|e| e.to_string())?;
+    let request = with_body(
+        Method::Post,
+        &format!("{PICTURE_HOST}/upload"),
+        &kind,
+        form.into(),
+    )
+    .map_err(|e| e.to_string())?;
     let answer = run(request, 20 * SECOND, async |response: Response| {
         match response.status_code() {
             200 => body(response).await,

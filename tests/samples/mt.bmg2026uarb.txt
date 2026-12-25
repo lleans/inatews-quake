@@ -1,0 +1,6 @@
+Best Double Couple: NP1:Strike=185.9 Dip=14.3 Rake=144.4 NP2:Strike=310.6 Dip=81.7 Rake=78.3 
+Moment Tensor; Scale 10**18 Nm 
+ OT:12/10/2026 23:20:33UTC Lat:6.99 Lon:-81.68 Depth:26km M:6.5(Mw)  No. of sta: 6 
+Mrr=0.3 Mtt=0.57 Mpp=-0.88 Mrt=-3.19 Mrp=3.51 Mtp=2.63 
+Principal axes:
+ T:Val=3.79 Plg=51 Azm=207 N:Val=2.49 Plg=11 Azm=312 P:Val=-6.27 Plg=35 Azm=50 

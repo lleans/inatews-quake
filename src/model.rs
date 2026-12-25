@@ -28,6 +28,9 @@ pub struct Quake {
     pub first_seen: Ms,
     #[serde(with = "iso")]
     pub updated_at: Ms,
+    /// BMKG has changed its first values. Only for the alerts, so not in the answers.
+    #[serde(skip)]
+    pub revised: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -348,7 +351,7 @@ pub struct DetailImage {
     pub url: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ArrivalsState {
     Found,

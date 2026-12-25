@@ -85,6 +85,23 @@ struct KeptArrivals {
     body: String,
 }
 
+impl KeptArrivals {
+    fn has_times(&self) -> bool {
+        #[derive(serde::Deserialize)]
+        struct Said {
+            state: ArrivalsState,
+        }
+        serde_json::from_str::<Said>(&self.body).is_ok_and(|said| said.state == ArrivalsState::Found)
+    }
+
+    fn answer(self) -> Answer {
+        Answer {
+            body: self.body.into(),
+            max_age: 0,
+        }
+    }
+}
+
 struct Hub {
     state: State,
     poller: RefCell<Option<Poller>>,
@@ -103,6 +120,8 @@ struct Hub {
     /// The state clients were last told.
     told: Cell<Option<SourceState>>,
     watchdog: RefCell<Option<Watchdog>>,
+    /// Whether this poll sends new messages. Then none is edited.
+    sending: Cell<bool>,
     /// The hour, and how many pictures readers caused to be uploaded in it.
     uploads: Cell<(Ms, u32)>,
     drawn: RefCell<watchdog::Drawn>,
@@ -139,6 +158,7 @@ impl DurableObject for QuakeHub {
                 jobs: RefCell::default(),
                 told: Cell::new(None),
                 watchdog: RefCell::default(),
+                sending: Cell::default(),
                 uploads: Cell::default(),
                 drawn: RefCell::default(),
                 site: address("SITE_URL"),
@@ -189,8 +209,11 @@ impl DurableObject for QuakeHub {
         }
         let next = self.hub.pace().every();
         self.hub.state.storage().set_alarm(next).await?;
+        self.hub.sending.set(false);
         self.hub.send_due();
         let _ = self.hub.poll_once().await;
+        // not before the poll, which may just have brought a revision
+        self.hub.edit_due();
         if self.hub.with_poller(|p| p.lists_at) <= crate::now() {
             // not awaited: a slow station list must not hold up the next poll
             let hub = Rc::clone(&self.hub);
@@ -911,12 +934,15 @@ impl Hub {
         let now = crate::now();
         let kept: Option<String> = self.state.storage().get(&key).await.unwrap_or_default();
         let kept = kept.and_then(|text| serde_json::from_str::<KeptArrivals>(&text).ok());
-        if let Some(kept) = kept.filter(|k| k.until > now) {
-            return Ok(Answer {
-                body: kept.body.into(),
-                max_age: 0,
-            });
-        }
+        let before = match kept {
+            Some(kept) if kept.until > now => return Ok(kept.answer()),
+            kept => kept.filter(KeptArrivals::has_times).map(KeptArrivals::answer),
+        };
+        // times that GFZ gave once stay while it fails
+        let failed = move || match &before {
+            Some(times) => Ok(times.clone()),
+            None => answer(&Arrivals::empty(ArrivalsState::Error), 0),
+        };
         let busy = self
             .jobs
             .borrow()
@@ -924,7 +950,7 @@ impl Hub {
             .filter(|k| k.starts_with("arrivals:"))
             .count();
         if !gfz_has_room(busy, now - quake.time) && !self.jobs.borrow().contains_key(&key) {
-            return answer(&Arrivals::empty(ArrivalsState::Error), 0);
+            return failed();
         }
         let hub = Rc::clone(self);
         self.start(key.clone(), async move {
@@ -938,7 +964,10 @@ impl Hub {
                 _ if age < 7 * DAY => 6 * HOUR,
                 _ => 30 * DAY,
             };
-            let answer = answer(&found, 0)?;
+            let answer = match found.state {
+                ArrivalsState::Error => failed()?,
+                _ => answer(&found, 0)?,
+            };
             let kept = KeptArrivals {
                 until: crate::now() + keep,
                 body: answer.body.to_string(),
@@ -1131,6 +1160,18 @@ fn answer(value: &impl serde::Serialize, max_age: u32) -> std::result::Result<An
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_times_are_worth_keeping_while_gfz_fails() {
+        let kept = |state| KeptArrivals {
+            until: 0,
+            body: serde_json::to_string(&Arrivals::empty(state)).unwrap(),
+        };
+        assert!(kept(ArrivalsState::Found).has_times());
+        for state in [ArrivalsState::None, ArrivalsState::Skipped, ArrivalsState::Error] {
+            assert!(!kept(state).has_times(), "{state:?}");
+        }
+    }
 
     #[test]
     fn one_gfz_place_stays_for_recent_quakes() {
