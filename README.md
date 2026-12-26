@@ -41,6 +41,7 @@ Per address and minute: 300 requests to lists, 120 to details, 60 new live conne
 ## Run and test
 
 Everything runs in one Docker container (`quake-api`). Nothing is installed on the host except Docker.
+The Rust version of the container, GitHub and Cloudflare is set in `rust-toolchain.toml`.
 
 ```sh
 ./dev.sh        # build and run on http://127.0.0.1:8787; run it again after a change

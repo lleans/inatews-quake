@@ -1,7 +1,7 @@
 # Toolchain for dev.sh and test.sh only. Nothing here is deployed.
 FROM node:24-trixie-slim AS node
 
-FROM rust:1.100-slim-trixie
+FROM rust:1.100.1-slim-trixie
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl libssl-dev pkg-config procps \
  && rm -rf /var/lib/apt/lists/*

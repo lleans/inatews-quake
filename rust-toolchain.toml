@@ -1,0 +1,5 @@
+# The Rust version of the container, GitHub and Cloudflare. Raise it here, and in the Dockerfile to save downloads.
+[toolchain]
+channel = "1.100.1"
+targets = ["wasm32-unknown-unknown"]
+components = ["rustfmt", "clippy"]

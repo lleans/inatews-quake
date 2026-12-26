@@ -166,7 +166,7 @@ impl Picture {
             (north, south) = (north.min(y), south.max(y));
         }
         let whole = (30..=50).contains(&n) && east - west < 14 && south - north < 14;
-        whole.then(|| (sum.0 as f64 / n as f64 + 0.5, sum.1 as f64 / n as f64 + 0.5))
+        whole.then_some((sum.0 as f64 / n as f64 + 0.5, sum.1 as f64 / n as f64 + 0.5))
     }
 
     /// The star's pixels, with the pink where it meets its white outline.
