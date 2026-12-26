@@ -24,34 +24,22 @@ pub enum ApiError {
 impl ApiError {
     pub fn describe(self) -> (u16, &'static str, &'static str) {
         match self {
-            Self::NoRoute => (404, "not_found", "There is nothing at this address. See /docs."),
+            Self::NoRoute => (404, "not_found", "Not found. See /docs."),
             Self::BadId => (
                 400,
                 "bad_id",
-                "A quake id looks like bmg2026yrvr or 20261208080640.",
+                "Invalid quake id. Example: bmg2026yrvr or 20261208080640.",
             ),
             Self::BadQuery(why) => (400, "bad_query", why),
-            Self::MethodNotAllowed => (
-                405,
-                "method_not_allowed",
-                "This address does not answer this kind of request.",
-            ),
-            Self::UpgradeRequired => (426, "upgrade_required", "Open this address as a WebSocket."),
-            Self::UnknownQuake => (404, "unknown_quake", "BMKG's lists have no quake with this id."),
-            Self::Unauthorized => (401, "unauthorized", "The key is not right."),
-            Self::BadBody => (400, "bad_body", "This is not a usable request."),
-            Self::RateLimited => (
-                429,
-                "rate_limited",
-                "Too many requests from this address. Wait a little.",
-            ),
-            Self::LiveFull => (503, "live_full", "The live feed is full. Try again later."),
-            Self::NoData => (
-                503,
-                "no_data",
-                "Nothing has been received from BMKG yet. Try again shortly.",
-            ),
-            Self::Internal => (500, "internal", "Something went wrong here, not at BMKG."),
+            Self::MethodNotAllowed => (405, "method_not_allowed", "Method not allowed."),
+            Self::UpgradeRequired => (426, "upgrade_required", "WebSocket required."),
+            Self::UnknownQuake => (404, "unknown_quake", "Unknown quake id."),
+            Self::Unauthorized => (401, "unauthorized", "Missing or wrong key."),
+            Self::BadBody => (400, "bad_body", "Invalid request."),
+            Self::RateLimited => (429, "rate_limited", "Too many requests."),
+            Self::LiveFull => (503, "live_full", "Live feed full."),
+            Self::NoData => (503, "no_data", "No data from BMKG yet."),
+            Self::Internal => (500, "internal", "Internal error."),
         }
     }
 

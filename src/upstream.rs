@@ -268,7 +268,7 @@ fn to_webhook(method: Method, address: &str, message: &str) -> Result<Request, &
             .fold(address.to_string(), |at, host| at.replacen(host, test_server, 1)),
         None => address.to_string(),
     };
-    with_body(method, &address, "application/json", message.into()).map_err(|_| "the address is not usable")
+    with_body(method, &address, "application/json", message.into()).map_err(|_| "invalid address")
 }
 
 /// Sends a message to a webhook. Returns the status and, from Discord, the id under which it can be edited.

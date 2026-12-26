@@ -875,7 +875,7 @@ fn what_is_refused() {
             &[],
             NOW,
         );
-        let why = "Webhook 1: this is not a complete https:// address.";
+        let why = "Webhook 1: complete https:// address required.";
         assert_eq!(put, Err(why.to_string()), "{bad}");
     }
     for good in [

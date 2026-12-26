@@ -303,7 +303,7 @@ try {
   const short = (n, more) => ({ ...discord(n), template: `{ "content": "M{{ mag }}"${more} }` });
   const listing = [short(4, ', "embeds": [{ "image": { "url": "{{ picture }}" } }]'), short(5, '')];
   await save({ ...alert(listing), area: { kind: 'box', west: 115, south: -9, east: 118, north: -6 } }, 'alert013');
-  await quake('bmg2027wlst', 5.2, '116.69');
+  await quake('bmg2027wlst', 5.2, '116.69', 10); // older than the tsunami messages above: its alert's id is its time, as theirs is
   await until(async () => (await atDiscord(4)).length && (await atDiscord(5)).length, 30);
   const [[pictured], [bare]] = [await atDiscord(4), await atDiscord(5)];
   await list('bmg2027wlst', '116.69');

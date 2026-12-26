@@ -91,3 +91,21 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// A product states facts. It never talks about its makers, nor to its reader.
+    #[test]
+    fn no_public_text_says_we_or_your() {
+        let texts = [
+            include_str!("../static/openapi.yaml"),
+            include_str!("../static/docs.html"),
+            &crate::watch::PRESETS.map(|(_, text)| text).concat(),
+        ];
+        for line in texts.concat().to_lowercase().lines() {
+            let mut words = line.split(|c: char| !c.is_alphanumeric());
+            let bad = words.find(|w| matches!(*w, "we" | "our" | "ours" | "us" | "your" | "yours"));
+            assert_eq!(bad, None, "{line}");
+        }
+    }
+}

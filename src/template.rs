@@ -102,7 +102,7 @@ fn render(template: &str, data: &Value) -> Res<String> {
     };
     let (nodes, end) = parser.block(0)?;
     if let Some((line, word, _)) = end {
-        return fail(line, format!("`{word}` has nothing to belong to."));
+        return fail(line, format!("Unexpected `{word}`."));
     }
     let mut writer = Writer {
         data,
@@ -143,7 +143,7 @@ fn split(template: &str) -> Res<Vec<Piece<'_>>> {
         let close = if print { "}}" } else { "%}" };
         let inner = tag.get(2..).unwrap_or_default();
         let Some((inside, after)) = inner.split_once(close) else {
-            return fail(line, format!("This is never closed with `{close}`."));
+            return fail(line, format!("Missing `{close}`."));
         };
         let tokens = tokens(inside, line)?;
         pieces.push(if print {
@@ -167,7 +167,7 @@ fn tokens(text: &str, line: usize) -> Res<Vec<Token>> {
         } else if first == '"' || first == '\'' {
             let inner = rest.get(1..).unwrap_or_default();
             let Some(end) = inner.find(first) else {
-                return fail(line, "A quote is never closed.");
+                return fail(line, "Missing closing quote.");
             };
             let word = inner.get(..end).unwrap_or_default();
             all.push(Token::Literal(word.into()));
@@ -189,7 +189,7 @@ fn tokens(text: &str, line: usize) -> Res<Vec<Token>> {
             all.push(Token::Name(rest.get(..end).unwrap_or_default().to_string()));
             end
         } else {
-            return fail(line, format!("`{first}` means nothing here."));
+            return fail(line, format!("Unexpected `{first}`."));
         };
         rest = rest.get(taken..).unwrap_or_default().trim_start();
     }
@@ -234,9 +234,7 @@ impl<'t> Parser<'t> {
                         _ => {
                             return fail(
                                 line,
-                                format!(
-                                    "`{word}` is unknown. There are for, if, elif, else, endif and endfor."
-                                ),
+                                format!("Unknown `{word}`. Allowed: for, if, elif, else, endif, endfor."),
                             );
                         }
                     }
@@ -248,10 +246,10 @@ impl<'t> Parser<'t> {
 
     fn repeat(&mut self, line: usize, tokens: &[Token], depth: usize) -> Res<Node<'t>> {
         let [Token::Name(name), Token::Name(word), Token::Name(list)] = tokens else {
-            return fail(line, "A loop looks like `for f in felt`.");
+            return fail(line, "Invalid loop. Example: `for f in felt`.");
         };
         if word != "in" || name.contains('.') {
-            return fail(line, "A loop looks like `for f in felt`.");
+            return fail(line, "Invalid loop. Example: `for f in felt`.");
         }
         let (name, list) = (name.clone(), list.clone());
         match self.block(depth + 1)? {
@@ -261,7 +259,7 @@ impl<'t> Parser<'t> {
                 list,
                 body,
             }),
-            _ => fail(line, "This `for` has no `endfor`."),
+            _ => fail(line, "Missing `endfor`."),
         }
     }
 
@@ -276,7 +274,7 @@ impl<'t> Parser<'t> {
                 Some((_, word, _)) if word == "endif" => return Ok(Node::If(line, arms)),
                 Some((_, word, _)) if word == "else" && !last => None,
                 Some((at, word, after)) if word == "elif" && !last => Some(condition(at, &after)?),
-                _ => return fail(line, "This `if` has no `endif`."),
+                _ => return fail(line, "Missing `endif`."),
             };
         }
     }
@@ -289,7 +287,7 @@ fn operand(token: Option<&Token>, line: usize) -> Res<Operand> {
         }
         Some(Token::Name(path)) => Ok(Operand::Path(path.clone())),
         Some(Token::Literal(value)) => Ok(Operand::Literal(value.clone())),
-        _ => fail(line, "A value is missing here."),
+        _ => fail(line, "Value missing."),
     }
 }
 
@@ -297,8 +295,8 @@ fn print<'t>(line: usize, tokens: &[Token]) -> Res<Node<'t>> {
     let mut parts = tokens.split(|t| *t == Token::Sign("|"));
     let value = match parts.next() {
         Some([one]) => operand(Some(one), line)?,
-        Some([]) | None => return fail(line, "A value is missing here."),
-        Some(_) => return fail(line, "Only one value fits between `{{` and `}}`."),
+        Some([]) | None => return fail(line, "Value missing."),
+        Some(_) => return fail(line, "Only one value allowed between `{{` and `}}`."),
     };
     let filters = parts
         .map(|part| match part {
@@ -309,10 +307,10 @@ fn print<'t>(line: usize, tokens: &[Token]) -> Res<Node<'t>> {
                 "round" => Ok(Filter::Round),
                 _ => fail(
                     line,
-                    format!("`{name}` is unknown. There are json, upper, lower and round."),
+                    format!("Unknown `{name}`. Allowed: json, upper, lower, round."),
                 ),
             },
-            _ => fail(line, "After `|` comes json, upper, lower or round."),
+            _ => fail(line, "Expected json, upper, lower or round after `|`."),
         })
         .collect::<Res<_>>()?;
     Ok(Node::Print(line, value, filters))
@@ -336,7 +334,7 @@ fn condition(line: usize, tokens: &[Token]) -> Res<Condition> {
                         [Token::Sign(sign), value] if *sign != "|" => {
                             Some((*sign, operand(Some(value), line)?))
                         }
-                        _ => return fail(line, "A condition looks like `mag >= 5` or `tsunami`."),
+                        _ => return fail(line, "Invalid condition. Example: `mag >= 5` or `tsunami`."),
                     };
                     Ok(Test { not, left, right })
                 })
@@ -413,7 +411,7 @@ impl Writer<'_> {
     fn step(&mut self, line: usize) -> Res<()> {
         self.steps += 1;
         if self.steps > MAX_STEPS {
-            return fail(line, "This takes too many steps.");
+            return fail(line, "Too many steps.");
         }
         Ok(())
     }
@@ -436,14 +434,14 @@ impl Writer<'_> {
         let first = parts.next().unwrap_or_default();
         let local = self.locals.iter().rev().find(|(name, _)| name == first);
         let Some(mut value) = local.map(|(_, value)| value).or_else(|| self.data.get(first)) else {
-            return fail(line, format!("There is no `{first}`."));
+            return fail(line, format!("Unknown value `{first}`."));
         };
         for part in parts {
             value = match value {
                 Value::Null => value,
                 _ => match value.get(part) {
                     Some(inner) => inner,
-                    None => return fail(line, format!("There is no `{part}` in `{path}`.")),
+                    None => return fail(line, format!("No `{part}` in `{path}`.")),
                 },
             };
         }
@@ -478,7 +476,7 @@ impl Writer<'_> {
             Value::Array(_) | Value::Object(_) => {
                 return fail(
                     line,
-                    "This holds several values. Use `for`, a name after a dot, or `| json`.",
+                    "List or object. Use `for`, a name after a dot, or `| json`.",
                 );
             }
             simple => simple.to_string(),

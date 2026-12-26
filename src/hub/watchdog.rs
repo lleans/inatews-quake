@@ -353,7 +353,10 @@ impl Hub {
             Ok((status @ 200..=299, id)) => Attempt {
                 sent: match problem {
                     None => note(true, format!("status {status}")),
-                    Some(why) => note(true, format!("sent the standard message, as yours failed: {why}")),
+                    Some(why) => note(
+                        true,
+                        format!("standard message sent, custom message invalid: {why}"),
+                    ),
                 },
                 again: false,
                 id,
@@ -680,7 +683,7 @@ impl Hub {
                 let event = body::<Trial>(req).await.map_or(Event::Quake, |t| t.event);
                 let watch = self.with_watchdog(|w| w.get(&id).cloned());
                 let (Some(watch), Some(subject)) = (watch, self.example(event).await) else {
-                    return respond::refused("There is no such alert.");
+                    return respond::refused("Alert not found.");
                 };
                 join_all(watch.hooks.iter().map(|hook| async {
                     let attempt = self.send(&watch.name, hook, &subject, tried(event)).await;

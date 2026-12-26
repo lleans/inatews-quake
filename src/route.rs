@@ -93,7 +93,7 @@ fn quakes(query: &str) -> Result<Route, ApiError> {
             .parse()
             .ok()
             .filter(|h| (1..=MAX_HOURS).contains(h))
-            .ok_or(ApiError::BadQuery("hours must be a whole number from 1 to 2160"))?,
+            .ok_or(ApiError::BadQuery("hours must be a whole number from 1 to 2160."))?,
     };
     let min_mag = match value("minMag") {
         None => 0.0,
@@ -101,7 +101,7 @@ fn quakes(query: &str) -> Result<Route, ApiError> {
             .parse()
             .ok()
             .filter(|m| (0.0..=10.0).contains(m))
-            .ok_or(ApiError::BadQuery("minMag must be a number from 0 to 10"))?,
+            .ok_or(ApiError::BadQuery("minMag must be a number from 0 to 10."))?,
     };
     Ok(Route::Quakes { hours, min_mag })
 }

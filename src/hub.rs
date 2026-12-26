@@ -227,7 +227,7 @@ impl DurableObject for QuakeHub {
 
     /// Only "ping" is allowed, and the runtime answers that. Anything else ends the connection.
     async fn websocket_message(&self, ws: WebSocket, _: WebSocketIncomingMessage) -> Result<()> {
-        ws.close(Some(1008), Some("this feed only sends"))
+        ws.close(Some(1008), Some("only ping allowed"))
     }
 
     async fn websocket_close(&self, ws: WebSocket, _: usize, _: String, _: bool) -> Result<()> {
@@ -763,7 +763,7 @@ impl Hub {
         // workerd lists the newest first, which its documentation does not promise
         limit::to_evict(&tags, tag)
             .and_then(|at| sockets.get(at))
-            .is_some_and(|ws| ws.close(Some(1013), Some("full, making room")).is_ok())
+            .is_some_and(|ws| ws.close(Some(1013), Some("live feed full")).is_ok())
     }
 
     // ---- answers ----

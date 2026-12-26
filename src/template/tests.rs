@@ -63,7 +63,7 @@ fn loops() {
     assert_eq!(text(nested), "121 122 ");
     assert_eq!(
         error("{% for f in felt %}{% endfor %}{{ f }}").why,
-        "There is no `f`."
+        "Unknown value `f`."
     );
 }
 
@@ -146,10 +146,7 @@ fn nothing_gets_out_of_hand() {
             "{% endfor %}".repeat(n)
         )
     };
-    assert_eq!(
-        render(&loops(4, ""), &many).unwrap_err().why,
-        "This takes too many steps."
-    );
+    assert_eq!(render(&loops(4, ""), &many).unwrap_err().why, "Too many steps.");
     assert!(
         render(&loops(1, "{{ s }}"), &many)
             .unwrap_err()

@@ -364,26 +364,26 @@ impl Watchdog {
     pub fn put(&mut self, id: &str, wanted: Wanted, samples: &[Value], now: Ms) -> Result<(), String> {
         let old = self.get(id).cloned();
         if old.is_none() && self.watches.len() >= MAX_WATCHES {
-            return Err(format!("There is room for {MAX_WATCHES} alerts."));
+            return Err(format!("Limit of {MAX_WATCHES} alerts reached."));
         }
         let name = wanted.name.trim();
         if name.is_empty() || name.chars().count() > MAX_NAME {
-            return Err(format!("Give it a name of up to {MAX_NAME} characters."));
+            return Err(format!("Name required, up to {MAX_NAME} characters."));
         }
         if !wanted.area.usable() {
-            return Err("Choose an area.".into());
+            return Err("Invalid area.".into());
         }
         if !(0.0..=10.0).contains(&wanted.min_mag) {
-            return Err("The magnitude must be from 0 to 10.".into());
+            return Err("Magnitude must be 0 to 10.".into());
         }
         if !(1..=MAX_HOOKS).contains(&wanted.hooks.len()) {
-            return Err(format!("An alert has 1 to {MAX_HOOKS} webhooks."));
+            return Err(format!("1 to {MAX_HOOKS} webhooks required."));
         }
         let mut hooks: Vec<Hook> = Vec::new();
         for (i, hook) in wanted.hooks.into_iter().enumerate() {
             let n = i + 1;
             if !is_id(&hook.id) || hooks.iter().any(|h| h.id == hook.id) {
-                return Err(format!("Webhook {n}: its id is not usable."));
+                return Err(format!("Webhook {n}: invalid id."));
             }
             let before = old
                 .as_ref()
@@ -392,7 +392,7 @@ impl Watchdog {
                 (Some(new), _) if is_address(new.trim()) => new.trim().to_string(),
                 (None, Some(before)) => before.address.clone(),
                 _ => {
-                    return Err(format!("Webhook {n}: this is not a complete https:// address."));
+                    return Err(format!("Webhook {n}: complete https:// address required."));
                 }
             };
             for sample in samples {

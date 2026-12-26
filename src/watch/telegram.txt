@@ -1,5 +1,5 @@
 {
-  "chat_id": "PUT YOUR CHAT ID HERE",
+  "chat_id": "CHAT_ID",
   "photo": "{{ picture }}",
   "caption": "{% if tsunami %}{{ tsunami.news }}\n{{ tsunami.headline }}\n{% if tsunami.expected %}Expected: {{ tsunami.expected }}\n{% endif %}{% if tsunami.measured %}Measured: {{ tsunami.measured }}\n{% endif %}{% endif %}M{{ mag }} {{ place }}\n{{ distance }}\n{{ time }}, {{ depth_text }}\n{{ url }}"
 }

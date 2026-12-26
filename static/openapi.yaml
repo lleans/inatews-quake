@@ -3,15 +3,15 @@ info:
   title: Indonesia quake API
   version: 1.0.0
   description: |
-    Earthquakes in and around Indonesia, read from the public files of BMKG, Indonesia's meteorology and
-    geophysics agency. One poller reads BMKG for everyone; pages get changes pushed within seconds.
+    Earthquakes in and around Indonesia, from the public files of BMKG, Indonesia's meteorology and geophysics
+    agency. New and revised quakes are pushed within seconds.
 
-    **This service is unofficial.** For tsunami warnings and safety advice, follow
-    [BMKG](https://www.bmkg.go.id) and the local authorities.
+    **Unofficial.** For tsunami warnings and safety advice, follow [BMKG](https://www.bmkg.go.id) and the local
+    authorities.
 
     **Values.** Times are UTC (ISO 8601 with `Z`). Distances and depths are in km, coordinates in decimal
     degrees, with south and west negative. Magnitude and depth are rounded to 1 decimal, positions to 3.
-    `null` means BMKG has not published the value. The API never fills a gap with a guess.
+    `null` means BMKG has not published the value. Missing values are not estimated.
 
     **Methods.** `HEAD` works wherever `GET` does and gives the headers alone.
 
@@ -20,7 +20,7 @@ info:
     here accepts any of them.
 
     **Live updates.** Load `/v1/quakes`, then open `/v1/live` as a WebSocket. `seq` grows by 1 with every quake
-    message. After a reconnect, a gap in `seq`, or a `hello` whose `seq` is not the one you hold, load
+    message. After a reconnect, a gap in `seq`, or a `hello` whose `seq` is not the client's, load
     `/v1/quakes` again. A withdrawn quake is announced that way: `seq` grows and every client gets a new `hello`.
 
     **Limits** per client address and minute (an IPv6 /64 counts as one address): 300 requests to the lists,
@@ -43,8 +43,8 @@ paths:
       operationId: listQuakes
       summary: Recent quakes, newest first
       description: |
-        Every quake since `allSince`, for at most 31 days. BMKG lists small quakes for 7 days; this service keeps
-        them for longer. Before that, only quakes from M4.5, or with an alert from BMKG, are included.
+        Every quake since `allSince`, for at most 31 days (7 in BMKG's own list). Before that, only quakes from M4.5,
+        or with an alert from BMKG, are included.
       parameters:
         - name: hours
           in: query
@@ -68,7 +68,7 @@ paths:
       summary: Everything BMKG published about one quake
       description: |
         Alerts, revisions, felt reports, station readings, source mechanism, pictures and the written report.
-        BMKG adds most of it within the hour and moment tensors after days, so young quakes are read again often.
+        BMKG adds most of it within the hour, and moment tensors after days.
         Revisions and a moment tensor that BMKG has under this id, but about another quake, are left out.
       parameters: [{ $ref: "#/components/parameters/QuakeId" }]
       responses:
@@ -86,8 +86,8 @@ paths:
       summary: Recorded P and S arrival times at BMKG stations
       description: |
         BMKG publishes no arrival times. These come from GFZ (GEOFON), which runs some stations together with
-        BMKG, and are kept here so that GFZ is asked rarely. GFZ covers most quakes from M4.5, and is never asked
-        below M3.8. The first request for a quake can take several seconds. While GFZ fails, the times it gave before stay.
+        BMKG. GFZ covers most quakes from M4.5; below M3.8 the state is always `skipped`. The first request for a
+        quake can take several seconds. While GFZ fails, the times it gave before stay.
       parameters: [{ $ref: "#/components/parameters/QuakeId" }]
       responses:
         "200":
@@ -103,12 +103,12 @@ paths:
       operationId: getPicture
       summary: A map of the quake with its figures, for messages and link previews
       description: |
-        1200 x 630: the magnitude, place, nearest town, time and depth, on a map with some nearby seismic stations and, as
-        small dots, the quakes of the 3 days before: the older, the fainter. The stations are our own choice, marked ≈, until
-        BMKG publishes which ones recorded the quake.
+        1200 x 630: the magnitude, place, nearest town, time and depth, on a map with seismic stations and, as small
+        dots, the quakes of the 3 days before: the older, the fainter. The stations are a selection of nearby ones, marked ≈,
+        until BMKG publishes which ones recorded the quake.
         With a tsunami warning, instead of those dots, its number (PD-1, PD-2, ...), the highest sea level in BMKG's model, and the
         heights measured at the coast.
-        Usually this leads to a copy at a file host. A revised quake gets a new picture.
+        Usually a redirect to a copy at a file host. A revised quake gets a new picture.
       parameters: [{ $ref: "#/components/parameters/QuakeId" }]
       responses:
         "200":
@@ -141,7 +141,7 @@ paths:
       parameters:
         - name: If-None-Match
           in: header
-          description: The `ETag` of the copy you hold. Browsers send it by themselves.
+          description: The `ETag` of the client's copy. Browsers send it by themselves.
           schema: { type: string }
       responses:
         "200":
@@ -149,7 +149,7 @@ paths:
           headers:
             ETag: { description: Changes with every new answer., schema: { type: string } }
           content: { application/json: { schema: { $ref: "#/components/schemas/TsunamiList" } } }
-        "304": { description: The copy you hold is still right. }
+        "304": { description: The client's copy is current. }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/NoData" }
   /v1/live:
@@ -158,8 +158,8 @@ paths:
       operationId: live
       summary: New and revised quakes, pushed (WebSocket)
       description: |
-        Open this address as a WebSocket. Every message from the server is a JSON text of the shape `LiveMessage`;
-        the first is always `hello`. Clients may send only the text `ping`, which is answered with `pong`.
+        WebSocket only. Every message from the server is a JSON text of the shape `LiveMessage`; the first is always
+        `hello`. Clients may send only the text `ping`, which is answered with `pong`.
         Anything else closes the connection with code 1008.
       responses:
         "101": { description: The connection is open. Messages have the shape of the LiveMessage schema. }
@@ -192,8 +192,7 @@ paths:
       description: |
         One answer for all stations, from the reviewed station lists BMKG publishes for some quakes, back to 2024.
         Quakes without such a list are not in it, so a missing quake says nothing about the shaking. A quake with
-        several lists counts once, with the newest list. The answer is prepared in advance and grows as BMKG
-        publishes more lists.
+        several lists counts once, with the newest list. The answer grows as BMKG publishes more lists.
       responses:
         "200":
           description: The history.
@@ -234,7 +233,7 @@ components:
         Retry-After: { description: Seconds to wait., schema: { type: integer } }
       content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } }
     NoData:
-      description: The service has just started and nothing has come from BMKG yet (`no_data`).
+      description: No data from BMKG yet (`no_data`).
       headers:
         Retry-After: { description: Seconds to wait., schema: { type: integer } }
       content: { application/json: { schema: { $ref: "#/components/schemas/ApiError" } } }
@@ -308,7 +307,7 @@ components:
           properties:
             type: { const: quake }
             seq: { type: integer }
-            kind: { type: string, enum: [new, update], description: '"new" means new to this service. Check `time` before treating it as recent.' }
+            kind: { type: string, enum: [new, update], description: '"new" means seen for the first time. Check `time` before treating it as recent.' }
             quake: { $ref: "#/components/schemas/Quake" }
             changed: { type: array, items: { type: string }, description: Fields of the quake that differ. Never firstSeen or updatedAt. }
         - type: object
@@ -333,7 +332,7 @@ components:
         narrativeHtml:
           type: [string, "null"]
           description: BMKG's report in Indonesian. Only p, br, strong, b, em, i, u, h3, h4, ul, ol, li, sub and sup, without attributes.
-        incomplete: { const: true, description: "Only present when a file could not be fetched: a gap may be ours, not BMKG's. Ask again after a few seconds." }
+        incomplete: { const: true, description: "Only present when a file could not be fetched: a gap may be temporary. Retry after a few seconds." }
     Alert:
       type: object
       additionalProperties: false
@@ -380,7 +379,7 @@ components:
         name: { type: string }
         lat: { type: number }
         lon: { type: number }
-        km: { type: number, description: "Distance from the epicentre, by our own calculation." }
+        km: { type: number, description: "Distance from the epicentre, calculated." }
         mmi: { type: [integer, "null"] }
         pgaEw: { type: [number, "null"], description: "Peak ground acceleration east-west, in gal." }
         pgaNs: { type: [number, "null"], description: "North-south, in gal." }
@@ -499,7 +498,7 @@ components:
         quake: { type: integer, minimum: 0, description: Index in `quakes`. }
         mmi: { type: [integer, "null"] }
         pga: { type: [number, "null"], description: "The largest of the three directions, in gal." }
-        km: { type: number, description: "Distance from the epicentre, by our own calculation." }
+        km: { type: number, description: "Distance from the epicentre, calculated." }
     TsunamiList:
       type: object
       additionalProperties: false
