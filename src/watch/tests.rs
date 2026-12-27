@@ -701,6 +701,47 @@ fn only_the_first_value_counts_from_below_the_minimum_at_every_step() {
 }
 
 #[test]
+fn a_quake_deeper_than_the_limit_is_silent_unless_a_tsunami_warning_is_in_force() {
+    let told = |limit: Option<f64>, depth: Option<f64>, tsunami: Option<Tsunami>| {
+        let mut dog = Watchdog::default();
+        let alert = wanted(|w| w["maxDepth"] = limit.into());
+        dog.put("watch001", alert, &[sample()], NOW - HOUR).unwrap();
+        // the limit outlives a restart
+        let mut dog: Watchdog = serde_json::from_str(&serde_json::to_string(&dog).unwrap()).unwrap();
+        assert_eq!(dog.shown()[0]["maxDepth"], json!(limit));
+        let mut q = quake("bmg2026aaaa", Some(5.0));
+        (q.depth, q.tsunami) = (depth, tsunami);
+        dog.look([&q], silent, NOW)
+    };
+    assert!(told(Some(100.0), Some(100.0), None), "at the limit");
+    assert!(!told(Some(100.0), Some(100.5), None), "deeper");
+    assert!(told(Some(100.0), None, None), "without a depth");
+    assert!(told(None, Some(650.0), None), "no limit");
+    assert!(
+        told(Some(100.0), Some(650.0), tsunami_of("h", false)),
+        "a warning in force"
+    );
+    assert!(
+        !told(Some(100.0), Some(650.0), tsunami_of("h", true)),
+        "a warning that is over"
+    );
+}
+
+#[test]
+fn a_quake_that_turns_out_shallower_is_told_then() {
+    let mut dog = Watchdog::default();
+    let alert = wanted(|w| w["maxDepth"] = 100.into());
+    dog.put("watch001", alert, &[sample()], NOW - HOUR).unwrap();
+    let mut q = quake("bmg2026aaaa", Some(5.0));
+    q.depth = Some(130.0);
+    assert!(!dog.look([&q], silent, NOW));
+    q.depth = Some(90.0);
+    assert!(dog.look([&q], silent, NOW + MINUTE));
+    q.depth = Some(130.0);
+    assert!(!dog.look([&q], silent, NOW + 2 * MINUTE), "told once");
+}
+
+#[test]
 fn switched_off_is_silent_and_starts_afresh() {
     let mut dog = dog();
     dog.put("watch001", wanted(|w| w["on"] = false.into()), &[sample()], NOW)
@@ -890,6 +931,7 @@ fn what_is_refused() {
         |change: &dyn Fn(&mut Value)| dog().put("watch001", wanted(change), &[sample()], NOW).is_err();
     assert!(refused(&|w| w["name"] = " ".into()));
     assert!(refused(&|w| w["minMag"] = 11.into()));
+    assert!(refused(&|w| w["maxDepth"] = 0.into()) && refused(&|w| w["maxDepth"] = 1001.into()));
     assert!(refused(&|w| w["hooks"][0]["template"] = "{{ nope }}".into()));
     assert!(refused(&|w| w["hooks"][0]["template"] = "not json".into()));
     assert!(is_id("abcd1234") && !is_id("preview") && !is_id("a/b/c/d/e"));

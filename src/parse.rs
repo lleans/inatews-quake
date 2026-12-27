@@ -1,4 +1,4 @@
-//! Small helpers for reading BMKG's text, where every number is a string and may be missing.
+//! Small helpers for reading the text of others, where every number is a string and may be missing.
 
 /// A finite number, or None.
 pub fn num(text: &str) -> Option<f64> {
@@ -20,13 +20,39 @@ pub fn round(value: f64, decimals: i32) -> f64 {
     (value * scale).round() / scale + 0.0
 }
 
-/// Runs of whitespace become one space.
+/// A position, rounded. None when it is not on earth.
+pub fn on_earth(lat: f64, lon: f64, decimals: i32) -> Option<(f64, f64)> {
+    let is = (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon);
+    is.then(|| (round(lat, decimals), round(lon, decimals)))
+}
+
+/// Runs of whitespace become one space, and so do underscores, which some lists have in its place.
 pub fn squeeze(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let words = text.split(|c: char| c.is_whitespace() || c == '_');
+    words.filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 pub fn non_empty(text: String) -> Option<String> {
     (!text.is_empty()).then_some(text)
+}
+
+/// The parts of "Alor Selatan ,Alor, NTT".
+pub fn parts(text: &str) -> impl Iterator<Item = String> {
+    text.split(',').map(squeeze).filter(|part| !part.is_empty())
+}
+
+/// The words of a name in small letters, to compare names by.
+pub fn words(text: &str) -> Vec<String> {
+    text.to_lowercase()
+        .split(|c: char| !c.is_ascii_lowercase())
+        .filter(|word| !word.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// The code of a network, a station or an instrument. Pages put them into addresses, so this is strict.
+pub fn is_code(text: &str) -> bool {
+    (1..=8).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
 /// The longest place name. BMKG's are under 100 characters, and pages take these names apart.
@@ -75,14 +101,6 @@ pub fn is_bmg_id(id: &str) -> bool {
 /// BMKG's alert id: 14 digits, `YYYYMMDDhhmmss` in WIB.
 pub fn is_wib_id(id: &str) -> bool {
     id.len() == 14 && id.bytes().all(|b| b.is_ascii_digit())
-}
-
-/// Great-circle distance in km.
-pub fn distance_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
-    let (dlat, dlon) = ((lat2 - lat1).to_radians(), (lon2 - lon1).to_radians());
-    let h = (dlat / 2.0).sin().powi(2)
-        + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
-    2.0 * 6371.0 * h.sqrt().min(1.0).asin()
 }
 
 #[cfg(test)]
@@ -151,8 +169,32 @@ mod tests {
     }
 
     #[test]
-    fn distance() {
-        assert!((distance_km(0.0, 0.0, 0.0, 1.0) - 111.19).abs() < 0.01);
-        assert_eq!(distance_km(1.0, 2.0, 1.0, 2.0), 0.0);
+    fn positions_are_on_earth() {
+        assert_eq!(on_earth(-7.123456, 112.98765, 3), Some((-7.123, 112.988)));
+        assert_eq!(on_earth(-90.0, 180.0, 4), Some((-90.0, 180.0)));
+        for (lat, lon) in [(90.1, 0.0), (0.0, -180.1), (f64::NAN, 0.0), (0.0, f64::INFINITY)] {
+            assert_eq!(on_earth(lat, lon, 3), None, "{lat} {lon}");
+        }
+    }
+
+    #[test]
+    fn names_and_codes_of_stations() {
+        let parts = |text| parts(text).collect::<Vec<_>>();
+        assert_eq!(
+            parts(" Alor  Selatan ,Alor,, NTT"),
+            ["Alor Selatan", "Alor", "NTT"]
+        );
+        assert!(parts(" , ").is_empty());
+        assert_eq!(squeeze(" Lombrum_Manus__Is  PG_"), "Lombrum Manus Is PG");
+        assert_eq!(
+            words("BPBD Kota Baubau, (Sultra)"),
+            ["bpbd", "kota", "baubau", "sultra"]
+        );
+        assert!(["IA", "RTJN", "00", "prs", "TBSSI"].into_iter().all(is_code));
+        assert!(
+            !["", "A.B", "a b", "../x", "é", "123456789"]
+                .into_iter()
+                .any(is_code)
+        );
     }
 }

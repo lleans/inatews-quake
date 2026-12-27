@@ -1,6 +1,7 @@
 //! The JSON shapes of the answers, as described in `static/openapi.yaml`.
 
 use std::collections::BTreeMap;
+use std::ops::Not;
 
 use serde::{Deserialize, Serialize};
 
@@ -159,10 +160,13 @@ impl From<Quake> for HistoryQuake {
 }
 
 #[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StationPast {
     pub name: String,
     pub lat: f64,
     pub lon: f64,
+    #[serde(skip_serializing_if = "Not::not")]
+    pub doubtful: bool,
     pub readings: Vec<HistoryReading>,
 }
 
@@ -198,6 +202,17 @@ pub struct TsunamiEvent<'a> {
     pub place: &'a str,
     pub place_lang: PlaceLang,
     pub messages: Vec<&'a TsunamiMessage>,
+    pub open_gauges: Vec<OpenGauge>,
+}
+
+/// A tide gauge whose readings anyone can get, from IOC.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct OpenGauge {
+    pub code: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub sensors: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -271,9 +286,44 @@ pub struct QuakeDetail {
     pub tensor: Option<MomentTensor>,
     pub images: Vec<DetailImage>,
     pub narrative_html: Option<String>,
-    /// Present (and true) only when some file could not be fetched, so a gap may be ours, not BMKG's.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    /// None while it is not known which there are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seismographs: Option<Seismographs>,
+    /// Present (and true) only when some file could not be fetched, or the seismographs are not known yet, so a gap may
+    /// be ours, not BMKG's.
+    #[serde(skip_serializing_if = "Not::not")]
     pub incomplete: bool,
+}
+
+/// The seismographs around a quake, the nearest first, and the networks of those that give public data.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Seismographs {
+    pub stations: Vec<Seismograph>,
+    pub networks: BTreeMap<String, Network>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Seismograph {
+    /// `AU.XMI`, or `CMJI` for a station that only BMKG has.
+    pub code: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+    /// As its network publishes it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elevation: Option<f64>,
+    pub public_data: bool,
+    /// Which of its instruments to ask for. Only with public data.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Network {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doi: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -389,12 +439,16 @@ pub struct Pick {
     pub manual: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Station {
     pub code: String,
     pub name: String,
     pub lat: f64,
     pub lon: f64,
+    /// Its place is probably wrong.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub doubtful: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -406,6 +460,23 @@ pub struct StationList {
 pub struct Health {
     pub ok: bool,
     pub source: SourceStatus,
+    pub lists: Lists,
     pub clients: usize,
     pub seq: u64,
+}
+
+/// When each list of stations was last read, or found unchanged.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Lists {
+    /// BMKG's own file.
+    #[serde(with = "iso_opt")]
+    pub stations: Option<Ms>,
+    #[serde(with = "iso_opt")]
+    pub registry: Option<Ms>,
+    #[serde(with = "iso_opt")]
+    pub seismographs: Option<Ms>,
+    #[serde(with = "iso_opt")]
+    pub streams: Option<Ms>,
+    #[serde(with = "iso_opt")]
+    pub gauges: Option<Ms>,
 }

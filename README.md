@@ -14,13 +14,13 @@ Address: `https://api-quake.lleans.dev`. Try them all at [`/docs`](https://api-q
 | `GET` | Answer |
 |---|---|
 | `/v1/quakes?hours=168&minMag=0` | Recent quakes, newest first. `hours` up to 2160 (90 days); small quakes go back 31 days at most |
-| `/v1/quakes/{id}` | Everything BMKG published about one quake: alerts, revisions, felt reports, readings, mechanism, pictures |
+| `/v1/quakes/{id}` | Everything BMKG published about one quake: alerts, revisions, felt reports, readings, mechanism, pictures. And the seismographs around it, with a flag for public data |
 | `/v1/quakes/{id}/arrivals` | Recorded P and S arrival times, from GFZ |
 | `/v1/quakes/{id}/picture.png` | A map of the quake with its figures, 1200 x 630, for messages and link previews |
-| `/v1/tsunamis` | Tsunami events, with their messages, warned coasts and tide gauges |
+| `/v1/tsunamis` | Tsunami events, with their messages, warned coasts and tide gauges, and the gauges with public data |
 | `/v1/stations` | BMKG's seismic stations |
 | `/v1/station-history` | How strongly each station shook in past quakes |
-| `/v1/health` | Whether BMKG is answering |
+| `/v1/health` | Whether BMKG is answering, and when each list of stations was last read |
 | `/v1/live` | WebSocket: new and revised quakes as they come |
 
 Times are UTC, distances and depths km. `null` means BMKG has not published the value; the API never guesses.
@@ -47,7 +47,7 @@ The Rust version of the container, GitHub and Cloudflare is set in `rust-toolcha
 ./dev.sh        # build and run on http://127.0.0.1:8787; run it again after a change
 ./test.sh       # format, clippy (native and wasm), unit tests
 ./test.sh watchdog  # the owner's alerts, against stand-ins for webhooks and the picture host (about 8 minutes)
-./test.sh live  # the built Worker against a stand-in for BMKG: failures, restart, delay (about 7 minutes)
+./test.sh live  # the built Worker against stand-ins for BMKG and the other services: failures, restart, delay (about 8 minutes)
 docker exec quake-api tail -f /state/dev.log   # the log
 docker stop quake-api                          # stop
 ```
@@ -97,9 +97,8 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
   stored; visitors get that text, or a 304. It is `no-cache` with an ETag, so no cache can hide a new message. Pages are
   told through the quake's `tsunami` field, also when only zones or gauges changed. On 2026-12-23: 5 events, 30
   messages, 358 zones, 157 gauge readings, 76 KB (6 KB compressed).
-- **Parsers** (`src/feeds.rs`, `files.rs`, `gfz.rs`, `narrative.rs`) do no I/O and are tested with real files from
-  `tests/samples`.
-
+- **Parsers** (`src/feeds.rs`, `files.rs`, `gfz.rs`, `narrative.rs`, `registry.rs`) do no I/O and are tested with real
+  files from `tests/samples`.
 - **Pictures** (`src/picture.rs`) are drawn by the Durable Object, from the public-domain coastline and towns in
   `src/picture` (made by `tools/picture-data.py`) and the Inter font. They are kept at [qu.ax](https://qu.ax), a free
   file host, and `/picture.png` leads there. While that host is down or refuses, the API sends the picture itself: the
@@ -110,7 +109,8 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
 - **The stations on it** are up to ten near the quake: by our own choice and marked so (≈ nearby stations), until BMKG
   publishes its list of those that recorded it. Then they are from that list, without the mark. BMKG rarely does: on 25
   December 2026 its last list was from 8 December. The newest 14, as they are now, were uploaded 21 to 132 minutes after
-  their quake. Where measured heights of a tsunami stand on BMKG's map, there are no stations.
+  their quake. A station whose place is doubtful is never among them. Where measured heights of a tsunami stand on BMKG's
+  map, there are no stations.
 - **A tsunami's picture** has no such dots, but shows how high the sea may rise, from the two maps BMKG publishes some 10 s after a
   warning (`src/water.rs` reads them as the website does; `SEAS=<folder> cargo test seas` compares the two), BMKG's
   number of the warning (PD-1, PD-2, ...), and the measured heights once there are any. Without readable maps it is a picture of the
@@ -120,6 +120,58 @@ Data is kept in the volume `quake-api-state`, so it survives restarts.
   depths of the sea (ETOPO1, `src/travel/*.png`), BMKG's epicentre and magnitude (`src/travel.rs`, the same steps as the
   website's; `TIMES=<folder> cargo test as_the_website` compares them). They are minutes off BMKG's own lines, and drawn
   only where BMKG's model has the sea rise.
+
+### Lists of stations that renew themselves
+
+No list of stations or gauges is written in the code. Each comes from its source and is read again, so that a new
+station appears by itself:
+
+| List | Source | Read | Gives |
+|---|---|---|---|
+| BMKG's file | `sensor_seismic.json` | daily | stations. BMKG last changed it in February 2022 |
+| BMKG's reviewed lists | see "Station history" | with the quakes | new stations and right places, minutes after BMKG has them |
+| Registry | ISC, a ZIP of 2.1 MB with 199,471 lines | weekly, a 304 when unchanged | right places and more stations |
+| Seismographs | EarthScope: stations, networks, and which had data six days ago (MUSTANG) | weekly | stations around the world with a vertical broadband channel |
+| Streams | EarthScope's live server | daily | which of them send data now |
+| Gauges | IOC: tide gauges and their sensors, 3 MB | weekly | gauges with public readings |
+
+- **One way for all** (`src/schedule.rs`, `src/hub/lists.rs`). After a poll of BMKG the list that has waited longest is
+  asked for, one at a time and next to the polling, so BMKG's news never waits for it. The next turn is booked and
+  stored before the request goes out: a day later, or an hour as long as there is no list at all. So a list that fails, or that
+  would break the object, comes again then and not at once. What cannot be read, or has less than half as many entries
+  as the last one, is not used. EarthScope's stations are used without the names of their networks or the measurements
+  too, and then all three are asked for again after a day. When a source fails or is gone for good, the last good list stays.
+- **When something is wrong**, the log has one line for each try, such as `Registry: refused, status 429` or
+  `Gauges: Unreadable, 512 bytes`, and `lists` in `/v1/health` says how old each list is. `ok` and `source` are about
+  BMKG alone and do not change.
+- **BMKG's stations** (`src/stations.rs`). None of the three sources has all of them, and each has some in the wrong place. So for
+  each station the newest statement counts: BMKG's newest reviewed list with it, then the registry, then the file. An
+  entry of the file is as old as its last change, not as the upload: what BMKG moves or adds there later wins, and a line added to the
+  file does not bring its old mistakes back. In the registry the same code can be another station, so its place must be
+  within 100 km or its name must share a word: SKSI is in Aceh at BMKG and on Sulawesi there. A place that only one of
+  BMKG's sources names, more than 80 km from the town in the station's name, is `doubtful`: such a station is never the nearest or the
+  first, and the mark goes when BMKG moves it or the registry has it. On 2026-12-26: 732 stations, 411 of them in
+  BMKG's file, 2 doubtful.
+- **Seismographs around a quake** (`src/seismographs.rs`). A station has public data when it sent some since the quake or in
+  the last 30 days. Each quake comes with the 16 nearest of those and up to 3 without that are nearer still, BMKG's
+  among them, no two within 25 km. One instrument that is in both lists counts once, as open: BMKG's KAPI is II.KAPI.
+  Until it is known which stations there are and which of them send data, a quake comes without them and is marked
+  `incomplete`, so that no station is called closed by mistake.
+  On 2026-12-26: 2,414 stations, 1,004 with data.
+- **Gauges of a tsunami** (`src/gauges.rs`) are those within 3 km of the ones BMKG quotes, and the one nearest to the quake,
+  if they sent readings since the quake or in the last 30 days.
+
+### Sources
+
+- Quakes, alerts, tsunami messages, readings and stations: [BMKG](https://www.bmkg.go.id).
+- Arrival times: [GFZ](https://geofon.gfz.de).
+- Registry: International Seismological Centre (2026), International Seismograph Station Registry (IR),
+  https://doi.org/10.31905/EL3FQQ40. Only the ZIP is used: ISC's `robots.txt` keeps programs out of its search page and
+  `/fdsnws`.
+- Seismographs: [EarthScope](https://www.earthscope.org), and the network named with each of them.
+- Tide gauges: Flanders Marine Institute (VLIZ); Intergovernmental Oceanographic Commission (IOC) (2026): Sea level
+  station monitoring facility, https://doi.org/10.14284/482.
+- Sea depths, for the first wave: Global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric Administration.
 
 ## Watchdog: alerts to webhooks
 
@@ -142,7 +194,9 @@ openssl rand -hex 24   # then Cloudflare dashboard > this Worker > Settings > Va
   under two ids: within 10 s and 50 km of a quake that was told it is that quake, unless it is stronger by 1.0 or more,
   which is news in any case. BMKG's first magnitude is
   often a little low, and a better one can take a quarter of an hour. So it counts from 0.1 below the alert's minimum
-  (`EARLY`), until BMKG changes what it said of the quake; from then on the minimum counts. A tsunami is followed for a
+  (`EARLY`), until BMKG changes what it said of the quake; from then on the minimum counts. An alert can have a maximum
+  depth (`maxDepth` in km; left out: any). A quake without a depth counts, and so does one with a tsunami warning in
+  force, however deep. A tsunami is followed for a
   day: the first warning, a higher level, the first measurements and a clearly higher one (0.2 m and a quarter more),
   and the end. A warning in force is told however late it comes, also by an alert that is made after it. BMKG does not
   repeat every gauge in every message, so what was measured is all it has listed so far. What is to be sent is stored
@@ -175,7 +229,7 @@ Limits as published on 2026-12-23. The day below has at least one page connected
 |---|---|---|
 | Durable Object duration | 13,000 GB-s | 17,280 polls x 0.25 s x 0.128 GB = 553 GB-s, station lists about 11 |
 | Durable Object requests | 100,000 | 17,280 alarms |
-| Rows written | 100,000 | 17,280 alarms + 1,440 poller states + about 1,500 for the list + about 1,000 for the station history = about 21,200. A day with a tsunami adds about 60 |
+| Rows written | 100,000 | 17,280 alarms + 1,440 poller states + about 1,500 for the list + about 1,000 for the station history = about 21,200. A day with a tsunami adds about 60, the lists of stations under 20 |
 | Rows read | 5,000,000 | under 50,000 (the state is read again when the object wakes) |
 | Worker requests | 100,000 | none |
 
@@ -184,7 +238,11 @@ Limits as published on 2026-12-23. The day below has at least one page connected
   picture. One poll makes at most 4 edits.
 - **Station lists**: about 3 alerts a day, each asked for about 72 + 42 + 28 times in 30 days, is about 430 small
   requests a day. Each round writes 2 rows, and 2 more when the answer changes. The first fill is 40 rounds.
-- **Requests to BMKG per poll**: at most 9 files and 4 station lists, of the 50 allowed.
+- **Requests per poll**: at most 9 files and 4 station lists of BMKG and one list of another service, which is 3 requests at
+  most, of the 50 allowed.
+- **Lists of stations**, measured on 26 December 2026 against the real sources, in the local runtime: all five are
+  read within 40 s of the first start. A quiet poll takes 95 ms of processor time there, the one that reads the
+  seismographs 292 ms, the gauges 160 to 210 ms.
 - **Tsunamis** add no request. A changed list takes about 1 ms to read, join and write out (native build; WebAssembly is
   slower), an unchanged one nothing. A message writes 4 rows, and usually arrives twice, in two files.
 - A poll waits 0.15 to 0.19 s for BMKG (measured from Indonesia); 0.25 s leaves room. Between polls the object is idle

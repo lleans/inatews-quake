@@ -10,7 +10,8 @@ info:
     authorities.
 
     **Values.** Times are UTC (ISO 8601 with `Z`). Distances and depths are in km, coordinates in decimal
-    degrees, with south and west negative. Magnitude and depth are rounded to 1 decimal, positions to 3.
+    degrees, with south and west negative. Magnitude and depth are rounded to 1 decimal, positions to 3, those of
+    seismic stations to 4.
     `null` means BMKG has not published the value. Missing values are not estimated.
 
     **Methods.** `HEAD` works wherever `GET` does and gives the headers alone.
@@ -28,6 +29,16 @@ info:
     over 192 and `minMag` under 4.5, 60 new live connections. At most 50 live connections at once.
     Over the limit the answer is `429` with `Retry-After` in seconds. When the live feed is full, a connection of the
     network that holds the most may be closed with code 1013 to let another one in.
+
+    **Sources.** Quakes, alerts, tsunami messages and station readings: BMKG. The rest:
+    - Arrival times: GFZ (GEOFON).
+    - Places of BMKG's stations, besides BMKG: International Seismological Centre (2026), International Seismograph
+      Station Registry (IR), https://doi.org/10.31905/EL3FQQ40
+    - Seismographs with public data: EarthScope, and the network named with each.
+    - Tide gauges: Flanders Marine Institute (VLIZ); Intergovernmental Oceanographic Commission (IOC) (2026): Sea level
+      station monitoring facility, https://doi.org/10.14284/482
+    - Depths of the sea, for the first wave: Global ETOPO1 terrain data, U.S. National Oceanic and Atmospheric
+      Administration.
 servers:
   - url: /
 tags:
@@ -67,8 +78,8 @@ paths:
       operationId: getQuake
       summary: Everything BMKG published about one quake
       description: |
-        Alerts, revisions, felt reports, station readings, source mechanism, pictures and the written report.
-        BMKG adds most of it within the hour, and moment tensors after days.
+        Alerts, revisions, felt reports, station readings, source mechanism, pictures and the written report, and the
+        seismographs around it. BMKG adds most of it within the hour, and moment tensors after days.
         Revisions and a moment tensor that BMKG has under this id, but about another quake, are left out.
       parameters: [{ $ref: "#/components/parameters/QuakeId" }]
       responses:
@@ -105,7 +116,7 @@ paths:
       description: |
         1200 x 630: the magnitude, place, nearest town, time and depth, on a map with seismic stations and, as small
         dots, the quakes of the 3 days before: the older, the fainter. The stations are a selection of nearby ones, marked ≈,
-        until BMKG publishes which ones recorded the quake.
+        until BMKG publishes which ones recorded the quake. Those with a doubtful place are left out.
         With a tsunami warning, instead of those dots, its number (PD-1, PD-2, ...), the highest sea level in BMKG's model, and the
         heights measured at the coast.
         Usually a redirect to a copy at a file host. A revised quake gets a new picture.
@@ -127,8 +138,9 @@ paths:
       operationId: listTsunamis
       summary: Every tsunami event in BMKG's warning messages, newest first
       description: |
-        One entry per real event, with all its messages, warned coasts, tide gauge readings and maps. BMKG's list
-        holds the last 30 messages; events that left it stay here. Drills are never included.
+        One entry per real event, with all its messages, warned coasts, tide gauge readings and maps, and the tide
+        gauges with public data. BMKG's list holds the last 30 messages; events that left it stay here. Drills are never
+        included.
 
         Only a closing message from BMKG (PD-4) ends an event. Without one it is `active` for 24 hours after its
         newest message and `unknown` after that. A new warning after a closing message makes it `active` again.
@@ -176,12 +188,23 @@ paths:
       operationId: listStations
       summary: BMKG's seismic stations
       description: |
-        BMKG's file puts 34 stations 10 to 380 km from where they are. They are given here at corrected positions:
-        BBJI, BNDI and PLAI as published by GFZ, 31 others as in BMKG's own reviewed station lists.
+        From BMKG's station file, its reviewed station lists of single quakes and ISC's registry. For each station the
+        newest statement counts: some places in the file are up to 380 km off.
+
+        Browsers keep the answer and ask every time whether it still holds, so an unchanged list costs a 304 without a
+        body.
+      parameters:
+        - name: If-None-Match
+          in: header
+          description: The `ETag` of the client's copy. Browsers send it by themselves.
+          schema: { type: string }
       responses:
         "200":
-          description: The stations.
+          description: The stations, by code.
+          headers:
+            ETag: { description: Changes with every new answer., schema: { type: string } }
           content: { application/json: { schema: { $ref: "#/components/schemas/StationList" } } }
+        "304": { description: The client's copy is current. }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/NoData" }
   /v1/station-history:
@@ -332,7 +355,39 @@ components:
         narrativeHtml:
           type: [string, "null"]
           description: BMKG's report in Indonesian. Only p, br, strong, b, em, i, u, h3, h4, ul, ol, li, sub and sup, without attributes.
-        incomplete: { const: true, description: "Only present when a file could not be fetched: a gap may be temporary. Retry after a few seconds." }
+        seismographs: { $ref: "#/components/schemas/Seismographs", description: "Absent, and the answer `incomplete`, until it is known which stations have public data." }
+        incomplete: { const: true, description: "Only present when a file could not be fetched, or `seismographs` is absent: a gap may be temporary. Retry after a few seconds." }
+    Seismographs:
+      type: object
+      additionalProperties: false
+      required: [stations, networks]
+      properties:
+        stations:
+          type: array
+          items: { $ref: "#/components/schemas/Seismograph" }
+          description: "Nearest first, up to 50 degrees away and at least 25 km apart: at most 16 with public data and 3 without. Stations younger than the quake are left out."
+        networks:
+          type: object
+          description: By network code, for the stations with public data.
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              name: { type: string }
+              doi: { type: string, examples: [10.26186/144675] }
+    Seismograph:
+      type: object
+      additionalProperties: false
+      required: [code, name, lat, lon, publicData]
+      properties:
+        code: { type: string, description: "Network and station. The station alone for one of BMKG's.", examples: [AU.XMI, CMJI] }
+        name: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        elevation: { type: number, description: "In metres, as published by the network." }
+        publicData: { type: boolean, description: "Whether EarthScope has recordings (channel BHZ) of this station since the quake, or of the last 30 days." }
+        location: { type: string, description: "Location code to ask EarthScope for. Can be empty. Only with public data.", examples: ["00"] }
     Alert:
       type: object
       additionalProperties: false
@@ -453,6 +508,10 @@ components:
         name: { type: string }
         lat: { type: number }
         lon: { type: number }
+        doubtful: { $ref: "#/components/schemas/Doubtful" }
+    Doubtful:
+      const: true
+      description: Only present when the place is probably wrong, more than 80 km from the town in the station's name.
     StationList:
       type: object
       additionalProperties: false
@@ -468,7 +527,7 @@ components:
         quakes: { type: array, items: { $ref: "#/components/schemas/HistoryQuake" }, description: "One entry per real quake, newest first." }
         stations:
           type: object
-          description: By station code. Includes stations that are not in `/v1/stations`.
+          description: By station code.
           additionalProperties:
             type: object
             additionalProperties: false
@@ -477,6 +536,7 @@ components:
               name: { type: string }
               lat: { type: number }
               lon: { type: number }
+              doubtful: { $ref: "#/components/schemas/Doubtful" }
               readings: { type: array, items: { $ref: "#/components/schemas/HistoryReading" }, description: Newest first. }
     HistoryQuake:
       type: object
@@ -509,7 +569,7 @@ components:
     TsunamiEvent:
       type: object
       additionalProperties: false
-      required: [id, quakeId, state, time, lat, lon, depth, mag, place, placeLang, messages]
+      required: [id, quakeId, state, time, lat, lon, depth, mag, place, placeLang, messages, openGauges]
       properties:
         id: { type: string, pattern: "^[0-9]{14}$", description: Alert id of the first message seen for it. Never changes. }
         quakeId: { type: [string, "null"], description: "What `/v1/quakes/{id}` can open." }
@@ -522,6 +582,20 @@ components:
         place: { type: string, description: As in the newest message. }
         placeLang: { type: string, enum: [en, id] }
         messages: { type: array, items: { $ref: "#/components/schemas/TsunamiMessage" }, description: Newest first. }
+        openGauges:
+          type: array
+          items: { $ref: "#/components/schemas/OpenGauge" }
+          description: "Tide gauges with public readings at IOC: those at the gauges of the messages, and the one nearest to the epicentre. Nearest first."
+    OpenGauge:
+      type: object
+      additionalProperties: false
+      required: [code, name, lat, lon, sensors]
+      properties:
+        code: { type: string, description: IOC's code., examples: [bitu] }
+        name: { type: string }
+        lat: { type: number }
+        lon: { type: number }
+        sensors: { type: array, items: { type: string }, description: "With readings since the quake, or of the last 30 days. Radar first, then pressure.", examples: [[rad, prs]] }
     TsunamiMessage:
       type: object
       additionalProperties: false
@@ -567,12 +641,25 @@ components:
     Health:
       type: object
       additionalProperties: false
-      required: [ok, source, clients, seq]
+      required: [ok, source, lists, clients, seq]
       properties:
-        ok: { type: boolean }
+        ok: { type: boolean, description: Of BMKG alone. }
         source: { $ref: "#/components/schemas/SourceStatus" }
+        lists:
+          type: object
+          description: When each list was last read or found unchanged. null when it never was.
+          additionalProperties: false
+          required: [stations, registry, seismographs, streams, gauges]
+          properties:
+            stations: { $ref: "#/components/schemas/LastRead", description: BMKG's station file. }
+            registry: { $ref: "#/components/schemas/LastRead", description: ISC's registry. }
+            seismographs: { $ref: "#/components/schemas/LastRead", description: EarthScope's stations and networks. }
+            streams: { $ref: "#/components/schemas/LastRead", description: EarthScope's stations that send data now. }
+            gauges: { $ref: "#/components/schemas/LastRead", description: IOC's tide gauges. }
         clients: { type: integer, description: Open live connections. }
         seq: { type: integer }
+    LastRead:
+      oneOf: [{ $ref: "#/components/schemas/Time" }, { type: "null" }]
     ApiError:
       type: object
       additionalProperties: false

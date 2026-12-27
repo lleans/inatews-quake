@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+ <FDSNStationXML xmlns="http://www.fdsn.org/xml/station/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:iris="http://www.fdsn.org/xml/station/1/iris" xsi:schemaLocation="http://www.fdsn.org/xml/station/1 http://www.fdsn.org/xml/station/fdsn-station-1.1.xsd" schemaVersion="1.1">
+  <Source>EarthScope</Source>
+  <Sender>EarthScope</Sender>
+  <Module>EarthScope WEB SERVICE: fdsnws-station | version: 1.1.61</Module>
+  <ModuleURI>https://service.earthscope.org/fdsnws/station/1/query?level=network&amp;channel=BHZ&amp;format=xml&amp;includerestricted=false&amp;endafter=2026-12-26</ModuleURI>
+  <Created>2026-12-26T09:38:08.0973</Created>
+  <Network code="2O" startDate="2019-01-01T00:00:00.0000" endDate="2026-12-31T23:59:59.9999">
+   <Description>Beetaloo Seismic Monitoring Project (BTL)</Description>
+   <Identifier type="DOI">10.7914/SN/2O_2019</Identifier>
+   <TotalNumberStations>11</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="AD" startDate="2015-01-01T00:00:00.0000">
+   <Description>ACROSS Strong Motion Network (ACROSS)</Description>
+   <Identifier type="DOI">10.14470/NQ293785</Identifier>
+   <TotalNumberStations>1</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="AK" startDate="1987-01-01T00:00:00.0000">
+   <Description>Alaska Geophysical Network ()</Description>
+   <Identifier type="DOI">10.7914/SN/AK</Identifier>
+   <TotalNumberStations>320</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="AT" startDate="1967-01-01T00:00:00.0000">
+   <Description>National Tsunami Warning Center Alaska Seismic Network (AT)</Description>
+   <Identifier type="DOI">10.7914/SN/AT</Identifier>
+   <TotalNumberStations>17</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="AU" startDate="1994-01-01T00:00:00.0000">
+   <Description>Australian National Seismograph Network (ANSN)</Description>
+   <Identifier type="DOI">10.26186/144675</Identifier>
+   <TotalNumberStations>260</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="AV" startDate="1988-01-01T00:00:00.0000">
+   <Description>Alaska Volcano Observatory (AVO)</Description>
+   <Identifier type="DOI">10.7914/SN/AV</Identifier>
+   <TotalNumberStations>305</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="GE" startDate="1991-01-01T00:00:00.0000">
+   <Description>GEOFON ()</Description>
+   <Identifier type="DOI">10.14470/TR560404</Identifier>
+   <TotalNumberStations>143</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="II" startDate="1986-01-01T00:00:00.0000">
+   <Description>Global Seismograph Network - II (GSN/II)</Description>
+   <Identifier type="DOI">10.7914/SN/II</Identifier>
+   <TotalNumberStations>59</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="IM" startDate="1965-01-01T00:00:00.0000">
+   <Description>International Miscellaneous Stations (IMS)</Description>
+   <Identifier type="DOI">10.7914/vefq-vh75</Identifier>
+   <TotalNumberStations>385</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="IU" startDate="1988-01-01T00:00:00.0000">
+   <Description>Global Seismograph Network (GSN - IRIS/USGS) (GSN)</Description>
+   <Identifier type="DOI">10.7914/SN/IU</Identifier>
+   <TotalNumberStations>114</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="JP" startDate="1994-01-01T00:00:00.0000">
+   <Description>Japan Meteorological Agency Seismic Network ()</Description>
+   <TotalNumberStations>24</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="MS" startDate="1996-01-01T00:00:00.0000">
+   <Description>Singapore Seismological Network (MS)</Description>
+   <TotalNumberStations>7</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="MY" startDate="2003-01-01T00:00:00.0000">
+   <Description>Malaysian National Seismic Network ()</Description>
+   <TotalNumberStations>14</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="PS" startDate="1989-01-01T00:00:00.0000">
+   <Description>Pacific21 (ERI/STA)</Description>
+   <TotalNumberStations>18</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="RM" startDate="2008-01-01T00:00:00.0000">
+   <Description>Regional Integrated Multi-Hazard Early Warning System (RIMES)</Description>
+   <Identifier type="DOI">10.7914/SN/RM</Identifier>
+   <TotalNumberStations>4</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="S1" startDate="2011-01-01T00:00:00.0000">
+   <Description>Australian Seismometers in Schools (AuSIS)</Description>
+   <Identifier type="DOI">10.7914/SN/S1</Identifier>
+   <Comment>
+    <Value>&apos;Australian National University (ANU, Australia). (2011). Australian Seismometers in Schools [Data set]. AusPass. https://doi.org/10.7914/SN/S1&apos;</Value>
+   </Comment>
+   <Comment>
+    <Value>Australian Seismometers in Schools is a dual purpose seismic network. The program offers both education outreach and provides quality data for monitoring and research. We use Guralp CMG-6TD seismometers and stream data live data to the schools and Geoscience Australia as well as providing the data to IRIS and the Australian AusPass data server. AuSIS infrastructure is supported by AuScope Geophysical Observatory program.</Value>
+   </Comment>
+   <Comment>
+    <Value>&apos;Australian National University (ANU, Australia). (2011). Australian Seismometers in Schools [Data set]. AusPass. https://doi.org/10.7914/SN/S1&apos;</Value>
+   </Comment>
+   <Comment>
+    <Value>Australian Seismometers in Schools is a dual purpose seismic network. The program offers both education outreach and provides quality data for monitoring and research. We use Guralp CMG-6TD or Nanometrics Trillium Compact 120s seismometers and stream data live data to the schools and Geoscience Australia as well as providing the data to EarthScope and the Australian AusPass data server. AuSIS infrastructure is supported by AuScope Geophysical Observatory program.</Value>
+   </Comment>
+   <Comment>
+    <Value>&apos;Australian National University (ANU, Australia). (2011). Australian Seismometers in Schools [Data set]. AusPass. https://doi.org/10.7914/SN/S1&apos;</Value>
+   </Comment>
+   <Comment>
+    <Value>Australian Seismometers in Schools is a dual purpose seismic network. The program offers both education outreach and provides quality data for monitoring and research. We use Guralp CMG-6TD or Nanometrics Trillium Compact 120s seismometers and stream data live data to the schools and Geoscience Australia as well as providing the data to EarthScope and the Australian AusPass data server. AuSIS infrastructure is supported by AuScope Geophysical Observatory program.</Value>
+   </Comment>
+   <Comment>
+    <Value>&apos;Australian National University (ANU, Australia). (2011). Australian Seismometers in Schools [Data set]. AusPass. https://doi.org/10.7914/SN/S1&apos;</Value>
+   </Comment>
+   <Comment>
+    <Value>Australian Seismometers in Schools is a dual purpose seismic network. The program offers both education outreach and provides quality data for monitoring and research. We use Guralp CMG-6TD or Nanometrics Trillium Compact 120s seismometers and stream data live data to the schools and Geoscience Australia as well as providing the data to EarthScope and the Australian AusPass data server. AuSIS infrastructure is supported by AuScope Geophysical Observatory program.</Value>
+   </Comment>
+   <Comment>
+    <Value>&apos;Australian National University (ANU, Australia). (2011). Australian Seismometers in Schools [Data set]. AusPass. https://doi.org/10.7914/SN/S1&apos;</Value>
+   </Comment>
+   <Comment>
+    <Value>Australian Seismometers in Schools is a dual purpose seismic network. The program offers both education outreach and provides quality data for monitoring and research. We use Guralp CMG-6TD or Nanometrics Trillium Compact 120s seismometers and stream data live data to the schools and Geoscience Australia as well as providing the data to EarthScope and the Australian AusPass data server. AuSIS infrastructure is supported by AuScope Geophysical Observatory program.</Value>
+   </Comment>
+   <TotalNumberStations>54</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="TM" startDate="2008-01-01T00:00:00.0000">
+   <Description>Thai Seismic Monitoring Network (TM)</Description>
+   <Identifier type="DOI">10.1186/s40562-023-00278-7</Identifier>
+   <TotalNumberStations>18</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+  <Network code="TW" startDate="1994-01-01T00:00:00.0000">
+   <Description>Broadband Array in Taiwan for Seismology (BATS)</Description>
+   <Identifier type="DOI">10.7914/SN/TW</Identifier>
+   <TotalNumberStations>24</TotalNumberStations>
+   <SelectedNumberStations>0</SelectedNumberStations>
+  </Network>
+ </FDSNStationXML>

@@ -1,19 +1,22 @@
 // A stand-in for BMKG's bucket and GFZ, for tests/live/check.mjs. Serves tests/samples/ with etags and
 // upload times, answers 403 for anything else, and can be told to change files, fail, or hang.
-// It is also the webhooks and the picture host of tests/live/watchdog.mjs.
+// It is also the webhooks and the picture host of tests/live/watchdog.mjs, and with fake-lists.mjs the other services.
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { answerForLists } from './fake-lists.mjs';
 
 const samples = new URL('../samples/', import.meta.url);
 const files = new Map();
-const set = (name, body) => files.set(name, {
-  body, etag: `"${createHash('md5').update(body).digest('hex')}"`, version: String(Date.now() * 1000),
+const set = (name, body, uploaded = Date.now()) => files.set(name, {
+  body, etag: `"${createHash('md5').update(body).digest('hex')}"`, version: String(uploaded * 1000),
 });
 for (const name of ['lastQL.json', 'gempaQL.json', '3mgempaQL.json', 'datagempa.json', 'last30event.xml',
   'last30feltevent.xml', 'last30tsunamievent.xml', 'sensor_seismic.json', 'katalog_gempa.json', 'history.bmg2026yrvr.txt', 'mt.bmg2026yrvr.txt']) {
   set(name, readFileSync(new URL(name, samples)));
 }
+// what other sources say later than this is news
+set('sensor_seismic.json', files.get('sensor_seismic.json').body, Date.parse('2022-02-27T08:12:23Z'));
 for (const name of readdirSync(samples).filter((n) => n.endsWith('_stationlist_MMI.txt'))) {
   set(name.replace('_stationlist', '_rev/stationlist'), readFileSync(new URL(name, samples)));
 }
@@ -23,6 +26,7 @@ let discord = 'ok';
 const posts = []; // everything that was sent to a webhook or to the picture host
 const messages = new Map(); // at Discord, by id
 const requests = {};
+const polls = []; // when the newest quake was asked for
 
 /** As Discord does it: only `wait` brings an answer, and an edit keeps what it does not name. */
 function atDiscord(method, url, body, res) {
@@ -76,7 +80,10 @@ createServer(async (req, res) => {
   if (name === 'messages') return res.end(JSON.stringify([...messages.values()]));
   if (name.startsWith('messages/delete/')) { messages.delete(name.slice(16)); return res.end(); }
   if (name.startsWith('mode/')) { mode = name.slice(5); return res.end(); }
+  if (answerForLists(req, res)) return undefined;
   if (name === 'requests') return res.end(JSON.stringify(requests));
+  if (name === 'polls') return res.end(JSON.stringify(polls));
+  if (name === 'lastQL.json') polls.push(Date.now());
   requests[name.split('?')[0]] = (requests[name.split('?')[0]] ?? 0) + 1;
   if (mode === 'hang') return undefined;
   if (mode === 'down') { res.statusCode = 503; return res.end('<html>unavailable</html>'); }

@@ -12,7 +12,7 @@ use worker::{Delay, Method, Request, Response, Result};
 use super::{Answer, Hub, Job};
 use crate::error::ApiError;
 use crate::history::Shaken;
-use crate::model::{Quake, Station, StationList, Tsunami, TsunamiMessage};
+use crate::model::{Quake, Station, Tsunami, TsunamiMessage};
 use crate::picture::Wave;
 use crate::route::Route;
 use crate::template;
@@ -266,6 +266,7 @@ impl Hub {
             name: s.name.clone(),
             lat: s.lat,
             lon: s.lon,
+            ..Station::default()
         };
         Some(Listed {
             version,
@@ -498,15 +499,10 @@ impl Hub {
     async fn draw(&self, subject: &Subject, sea: Option<Sea>, comes: bool) -> Option<Picture> {
         // without the station list, the picture is only without stations
         let _ = self.load_stations().await;
-        let stations = self
-            .stations
-            .borrow()
-            .as_deref()
-            .and_then(|text| serde_json::from_str::<StationList>(text).ok())
-            .map(|list| list.stations)
-            .unwrap_or_default();
+        let known = self.known_stations();
         let ours = subject.listed.is_none();
-        let stations = subject.listed.as_ref().map_or(&stations, |list| &list.stations);
+        let stations = subject.listed.as_ref().map_or(&known, |list| &list.stations);
+        let stations = in_place(stations, &known);
         let from = subject.warned.as_ref().filter(|_| sea.is_some());
         let wave = subject.quake.tsunami.as_ref().map(|_| Wave {
             title: subject.title(),
@@ -521,7 +517,7 @@ impl Hub {
         };
         let picture = Picture {
             name: subject.name(),
-            png: picture::draw(&subject.quake, &before, stations, ours, wave.as_ref())?.into(),
+            png: picture::draw(&subject.quake, &before, &stations, ours, wave.as_ref())?.into(),
             early: comes && subject.is_young(),
             at: crate::now(),
         };
@@ -766,6 +762,12 @@ impl Hub {
     }
 }
 
+/// `stations` without those whose place is doubtful in the list of all that are `known`.
+fn in_place(stations: &[Station], known: &[Station]) -> Vec<Station> {
+    let doubtful = |s: &&Station| known.iter().any(|k| k.doubtful && k.code == s.code);
+    stations.iter().filter(|s| !doubtful(s)).cloned().collect()
+}
+
 fn tried(event: Event) -> Option<News> {
     (event == Event::Tsunami).then_some(News::Test)
 }
@@ -808,6 +810,24 @@ mod tests {
         let alert =
             json!({ "name": "Home", "area": area, "minMag": 4, "on": true, "hooks": [hook, hook, hook] });
         assert!(alert.to_string().len() <= MAX_BODY);
+    }
+
+    #[test]
+    fn a_station_with_a_doubtful_place_is_not_on_the_picture() {
+        let station = |code: &str, doubtful| Station {
+            code: code.into(),
+            name: code.into(),
+            doubtful,
+            ..Station::default()
+        };
+        let known = [station("AAI", false), station("RTJN", true)];
+        let shown = |list: &[Station]| -> Vec<String> {
+            let stations = in_place(list, &known).into_iter();
+            stations.map(|s| s.code).collect()
+        };
+        assert_eq!(shown(&known), ["AAI"]);
+        // BMKG's own list of a quake does not say it
+        assert_eq!(shown(&[station("RTJN", false), station("NEWI", false)]), ["NEWI"]);
     }
 
     #[test]

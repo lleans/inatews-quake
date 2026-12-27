@@ -1,12 +1,14 @@
-//! Reading BMKG's feed files. A bad record is skipped; a file that is mostly bad is refused whole.
+//! Reading BMKG's feed files. A bad record is skipped; a file that is mostly bad is refused whole. The lists of other
+//! services go by the same rules.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::model::{Alert, Station};
-use crate::parse::{is_bmg_id, is_wib_id, leading_num, non_empty, num, round, short_place, squeeze};
-use crate::positions::corrected;
+use crate::parse::{
+    is_bmg_id, is_code, is_wib_id, leading_num, non_empty, num, on_earth, round, short_place, squeeze,
+};
 use crate::time::{Ms, parse_utc, parse_wib, parse_wib_sent};
 use crate::tsunami::Warning;
 
@@ -16,6 +18,8 @@ pub enum Bad {
     Unreadable,
     NoRecords,
     MostlyBroken,
+    /// Less than half as long as the last good one.
+    Shrunk,
 }
 
 /// One quake of BMKG's inner (SeisComP) system.
@@ -43,14 +47,6 @@ pub struct AlertRecord {
     pub alert: Alert,
 }
 
-fn latitude(v: f64) -> Option<f64> {
-    (-90.0..=90.0).contains(&v).then(|| round(v, 3))
-}
-
-fn longitude(v: f64) -> Option<f64> {
-    (-180.0..=180.0).contains(&v).then(|| round(v, 3))
-}
-
 fn magnitude(v: f64) -> Option<f64> {
     (-2.0..=10.0).contains(&v).then(|| round(v, 1))
 }
@@ -68,7 +64,18 @@ fn text(value: Option<&Value>) -> String {
     }
 }
 
-/// Parses each feature on its own, so one broken record costs one record.
+/// Parses each record of a list on its own, so one that is broken costs one record.
+pub fn records<'a, R: Deserialize<'a>, T>(
+    all: &[&'a RawValue],
+    read: impl Fn(R) -> Option<T>,
+) -> Result<Vec<T>, Bad> {
+    let good = all
+        .iter()
+        .filter_map(|raw| read(serde_json::from_str(raw.get()).ok()?))
+        .collect();
+    keep_if_sound(good, all.len())
+}
+
 fn features<T>(body: &[u8], read: impl Fn(&Value) -> Option<T>) -> Result<Vec<T>, Bad> {
     #[derive(Deserialize)]
     struct Collection<'a> {
@@ -76,15 +83,11 @@ fn features<T>(body: &[u8], read: impl Fn(&Value) -> Option<T>) -> Result<Vec<T>
         features: Vec<&'a RawValue>,
     }
     let file: Collection = serde_json::from_slice(body).map_err(|_| Bad::Unreadable)?;
-    let good: Vec<T> = file
-        .features
-        .iter()
-        .filter_map(|raw| read(&serde_json::from_str(raw.get()).ok()?))
-        .collect();
-    keep_if_sound(good, file.features.len())
+    records(&file.features, |feature: Value| read(&feature))
 }
 
-fn keep_if_sound<T>(good: Vec<T>, total: usize) -> Result<Vec<T>, Bad> {
+/// `good` are those of `total` records that could be read.
+pub fn keep_if_sound<T>(good: Vec<T>, total: usize) -> Result<Vec<T>, Bad> {
     if total == 0 {
         Err(Bad::NoRecords)
     } else if good.len() * 2 < total {
@@ -94,12 +97,16 @@ fn keep_if_sound<T>(good: Vec<T>, total: usize) -> Result<Vec<T>, Bad> {
     }
 }
 
+/// Lists of stations grow. One with `new` entries only takes the place of one with `old` when it is not much shorter.
+pub fn long_enough(new: usize, old: usize) -> Result<(), Bad> {
+    if new * 2 < old { Err(Bad::Shrunk) } else { Ok(()) }
+}
+
 /// `[lon, lat, 1]`, as strings.
-fn position(feature: &Value) -> Option<(f64, f64)> {
+fn position(feature: &Value, decimals: i32) -> Option<(f64, f64)> {
     let pair = feature.get("geometry")?.get("coordinates")?;
-    let lon = longitude(num(&text(pair.get(0)))?)?;
-    let lat = latitude(num(&text(pair.get(1)))?)?;
-    Some((lat, lon))
+    let number = |at: usize| num(&text(pair.get(at)));
+    on_earth(number(1)?, number(0)?, decimals)
 }
 
 /// `katalog_gempa.json`, BMKG's catalogue of damaging quakes: the alert ids it names. Quakes before
@@ -121,7 +128,7 @@ pub fn quake_list(body: &[u8]) -> Result<Vec<Inner>, Bad> {
     features(body, |feature| {
         let p = feature.get("properties")?;
         let id = text(p.get("id"));
-        let (lat, lon) = position(feature)?;
+        let (lat, lon) = position(feature, 3)?;
         Some(Inner {
             time: parse_utc(&text(p.get("time")))?,
             id: is_bmg_id(&id).then_some(id)?,
@@ -140,16 +147,18 @@ pub fn quake_list(body: &[u8]) -> Result<Vec<Inner>, Bad> {
     })
 }
 
-/// `sensor_seismic.json`
+/// `sensor_seismic.json`. A station without a name there has an empty one.
 pub fn stations(body: &[u8]) -> Result<Vec<Station>, Bad> {
     features(body, |feature| {
         let p = feature.get("properties")?;
-        let pair = feature.get("geometry")?.get("coordinates")?;
-        let code = non_empty(text(p.get("id")))?;
-        let lat = num(&text(pair.get(1))).filter(|v| latitude(*v).is_some())?;
-        let lon = num(&text(pair.get(0))).filter(|v| longitude(*v).is_some())?;
-        let name = non_empty(squeeze(&text(p.get("stakeholder")))).unwrap_or_else(|| code.clone());
-        Some(corrected(Station { code, name, lat, lon }))
+        let (lat, lon) = position(feature, 4)?;
+        Some(Station {
+            code: Some(text(p.get("id"))).filter(|code| is_code(code))?,
+            name: short_place(squeeze(&text(p.get("stakeholder")))),
+            lat,
+            lon,
+            ..Station::default()
+        })
     })
 }
 
@@ -174,10 +183,11 @@ fn alert(field: impl Fn(&str) -> String) -> Option<AlertRecord> {
             signed(&field("longitude"), "BB")?,
         ),
     };
+    let (lat, lon) = on_earth(lat, lon, 3)?;
     Some(AlertRecord {
         time: parse_wib(&field("date"), &field("time"))?,
-        lat: latitude(lat)?,
-        lon: longitude(lon)?,
+        lat,
+        lon,
         depth: leading_num(&field("depth")).and_then(depth_km),
         mag: num(&field("magnitude")).and_then(magnitude),
         alert: Alert {
@@ -243,7 +253,8 @@ pub fn tsunami_list(body: &[u8]) -> Result<Vec<(AlertRecord, Warning)>, Bad> {
     })
 }
 
-fn child(node: roxmltree::Node, name: &str) -> String {
+/// The text of a child, or an empty one.
+pub fn child(node: roxmltree::Node, name: &str) -> String {
     node.children()
         .find(|n| n.tag_name().name() == name)
         .and_then(|n| n.text())
@@ -451,13 +462,32 @@ mod tests {
     }
 
     #[test]
-    fn stations_with_corrected_positions() {
+    fn stations_as_in_the_file() {
         let list = stations(include_bytes!("../tests/samples/sensor_seismic.json")).unwrap();
         assert_eq!(list.len(), 411);
         assert!(
             list.iter()
                 .all(|s| s.name == squeeze(&s.name) && !s.name.is_empty())
         );
+        let one = |code: &str, name: &str, lat: &str| {
+            format!(
+                "{{\"features\":[{{\"properties\":{{\"id\":\"{code}\",\"stakeholder\":\"{name}\"}},\"geometry\":{{\"coordinates\":[\"112.23\",\"{lat}\",1]}}}}]}}"
+            )
+        };
+        let read = |body: String| stations(body.as_bytes()).map(|mut list| list.remove(0).name);
+        assert_eq!(read(one("RTJN", "", "-7.55")), Ok(String::new()));
+        assert_eq!(read(one("RTJN", &"x".repeat(9000), "-7.55")), Ok("x".repeat(200)));
+        for (code, lat) in [("", "-7.55"), ("<b>", "-7.55"), ("RTJN", "-755"), ("RTJN", "")] {
+            assert_eq!(read(one(code, "Probolinggo", lat)), Err(Bad::MostlyBroken));
+        }
+    }
+
+    #[test]
+    fn a_list_that_lost_more_than_half_is_not_believed() {
+        for (new, old) in [(5, 10), (0, 0), (9, 3)] {
+            assert_eq!(long_enough(new, old), Ok(()), "{new} after {old}");
+        }
+        assert_eq!(long_enough(4, 10), Err(Bad::Shrunk));
     }
 
     #[test]

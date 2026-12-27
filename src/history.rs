@@ -7,8 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Placed, gap};
-use crate::model::{HistoryQuake, HistoryReading, PlaceLang, StationHistory, StationPast};
-use crate::parse::round;
+use crate::model::{HistoryQuake, HistoryReading, PlaceLang, Station, StationHistory, StationPast};
+use crate::parse::{is_code, on_earth, round, short_place};
+use crate::stations::{Entries, Entry};
 use crate::time::{DAY, HOUR, MINUTE, Ms, parse_wib_id};
 use crate::towns::km;
 
@@ -147,8 +148,35 @@ impl History {
         self.lists.keys().cloned().collect()
     }
 
-    /// `known` has the quakes that `/v1/quakes/{id}` can open, by alert id, as that address describes them.
-    pub fn answer(&self, known: &BTreeMap<String, HistoryQuake>, now: Ms) -> StationHistory {
+    /// What the newest list with each station says about it.
+    pub fn entries(&self) -> Entries {
+        let mut lists: Vec<&Stored> = self.lists.values().collect();
+        lists.sort_by_key(|stored| stored.version);
+        let entry = |s: &Shaken, version: i64| {
+            let (lat, lon) = on_earth(s.lat, s.lon, 4)?;
+            let entry = Entry {
+                name: short_place(s.name.clone()),
+                lat,
+                lon,
+                since: version / 1000,
+            };
+            is_code(&s.code).then(|| (s.code.clone(), entry))
+        };
+        lists
+            .into_iter()
+            .flat_map(|list| list.report.stations.iter().filter_map(|s| entry(s, list.version)))
+            .collect()
+    }
+
+    /// `known` has the quakes that `/v1/quakes/{id}` can open, by alert id, as that address describes them, and
+    /// `stations` what `/v1/stations` says about the places.
+    pub fn answer(
+        &self,
+        known: &BTreeMap<String, HistoryQuake>,
+        stations: &[Station],
+        now: Ms,
+    ) -> StationHistory {
+        let listed: BTreeMap<&str, &Station> = stations.iter().map(|s| (s.code.as_str(), s)).collect();
         let mut rows: Vec<(HistoryQuake, &StationReport)> = self
             .by_quake()
             .iter()
@@ -173,11 +201,15 @@ impl History {
         for (index, (quake, report)) in rows.iter().enumerate() {
             for s in &report.stations {
                 // the first list to name a station is the newest, so its name and place are kept
-                let station = stations.entry(s.code.clone()).or_insert_with(|| StationPast {
-                    name: s.name.clone(),
-                    lat: s.lat,
-                    lon: s.lon,
-                    readings: Vec::new(),
+                let station = stations.entry(s.code.clone()).or_insert_with(|| {
+                    let listed = listed.get(s.code.as_str());
+                    StationPast {
+                        name: s.name.clone(),
+                        lat: s.lat,
+                        lon: s.lon,
+                        doubtful: listed.is_some_and(|l| l.doubtful),
+                        readings: Vec::new(),
+                    }
                 });
                 station.readings.push(HistoryReading {
                     quake: index,
@@ -248,7 +280,7 @@ mod tests {
     }
 
     fn unknown(h: &History) -> StationHistory {
-        h.answer(&BTreeMap::new(), now())
+        h.answer(&BTreeMap::new(), &[], now())
     }
 
     #[test]
@@ -280,6 +312,76 @@ mod tests {
                 "{code}: newest first, each quake once"
             );
         }
+    }
+
+    #[test]
+    fn the_newest_list_with_a_station_says_where_it_is() {
+        let list = |code: &str, name: &str, lat: f64| {
+            let mut report = station_report(LISTS[5].2).unwrap();
+            report.stations.truncate(1);
+            let station = &mut report.stations[0];
+            (station.code, station.name, station.lat, station.lon) = (code.into(), name.into(), lat, 113.25);
+            report
+        };
+        let mut h = History::default();
+        let mut add = |id: &str, day: i64, report| {
+            // BMKG counts microseconds
+            assert!(h.found(id.into(), day * DAY * 1000, report, now()));
+        };
+        // an older quake can get a newer list
+        add("20250919011950", 20, list("AAI", "Newer", -1.00004));
+        add("20261208080640", 10, list("AAI", "Older", -2.0));
+        add("20250919011951", 11, list("ABC", "Alone", -3.0));
+        add("20250919011952", 12, list("<b>", "No code", -3.0));
+        add("20250919011953", 13, list("DEF", "Not on earth", -93.0));
+        let entry = |name: &str, lat, day| Entry {
+            name: name.into(),
+            lat,
+            lon: 113.25,
+            since: day * DAY,
+        };
+        let expected = [
+            ("AAI", entry("Newer", -1.0, 20)),
+            ("ABC", entry("Alone", -3.0, 11)),
+        ];
+        assert_eq!(
+            h.entries(),
+            expected.map(|(code, e)| (code.to_string(), e)).into()
+        );
+    }
+
+    /// The first station of the history, and what the history says when the list of stations has it at `moved`.
+    fn with(change: impl Fn(&mut Station)) -> (String, StationHistory) {
+        let h = filled();
+        let (code, past) = unknown(&h).stations.into_iter().next().unwrap();
+        assert!(!past.doubtful);
+        let mut listed = Station {
+            code: code.clone(),
+            lat: past.lat,
+            lon: past.lon,
+            ..Station::default()
+        };
+        change(&mut listed);
+        (code, h.answer(&BTreeMap::new(), &[listed], now()))
+    }
+
+    #[test]
+    fn a_doubtful_place_is_marked() {
+        let (one, answer) = with(|s| s.doubtful = true);
+        let marked: Vec<&String> = answer
+            .stations
+            .iter()
+            .filter(|(_, s)| s.doubtful)
+            .map(|(code, _)| code)
+            .collect();
+        assert_eq!(marked, [&one]);
+        let json = serde_json::to_value(&answer).unwrap();
+        assert_eq!(json["stations"][&one]["doubtful"], true);
+        assert_eq!(
+            json.to_string().matches("doubtful").count(),
+            1,
+            "only where it is true"
+        );
     }
 
     #[test]
@@ -333,7 +435,7 @@ mod tests {
             ("20260815045823".to_string(), quake("20260815073130")),
         ]
         .into();
-        let answer = h.answer(&known, now());
+        let answer = h.answer(&known, &[], now());
         let got: Vec<(&str, bool)> = answer.quakes.iter().map(|q| (q.id.as_str(), q.open)).collect();
         assert_eq!(got.len(), 3);
         for expected in [

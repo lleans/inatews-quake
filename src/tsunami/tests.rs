@@ -52,7 +52,7 @@ fn filled() -> Tsunamis {
 }
 
 fn answer(t: &Tsunamis, now: Ms) -> Value {
-    serde_json::from_str(&t.prepare(None, true, |_| None, now).unwrap().body).unwrap()
+    serde_json::from_str(&t.prepare(None, true, &[], |_| None, now).unwrap().body).unwrap()
 }
 
 fn states(t: &Tsunamis, now: Ms) -> Vec<String> {
@@ -81,8 +81,15 @@ fn same_as_the_fixture_made_by_another_program() {
             )
         })
         .collect();
+    let gauges = gauges::tests::sample();
     let got = filled()
-        .prepare(None, true, |id| ids.get(id).cloned(), now())
+        .prepare(
+            None,
+            true,
+            &gauges,
+            |id| ids.get(id).cloned(),
+            gauges::tests::now(),
+        )
         .unwrap();
     let got: Value = serde_json::from_str(&got.body).unwrap();
     expected["generatedAt"] = got["generatedAt"].clone();
@@ -158,14 +165,14 @@ fn only_a_misplaced_biak_gauge_is_moved() {
         "the gauge that does stand there"
     );
 
-    assert_eq!(in_place("Biak,INDONESIA", 1.67, 127.58), BIAK_HARBOUR);
+    assert_eq!(in_place("Biak,INDONESIA", (1.67, 127.58)), BIAK_HARBOUR);
     assert_eq!(
-        in_place("BIAK", -1.2, 136.1),
+        in_place("BIAK", (-1.2, 136.1)),
         (-1.2, 136.1),
         "a right position stays"
     );
     assert_eq!(
-        in_place("BIAKBARAT", 1.67, 127.58),
+        in_place("BIAKBARAT", (1.67, 127.58)),
         (1.67, 127.58),
         "another name"
     );
@@ -229,17 +236,17 @@ fn a_warning_is_active_until_bmkg_closes_it() {
 fn the_prepared_answer_is_made_again_only_when_needed() {
     let mut t = Tsunamis::default();
     assert!(
-        t.prepare(None, true, |_| None, now()).is_none(),
+        t.prepare(None, true, &[], |_| None, now()).is_none(),
         "no data is not \"no tsunami\""
     );
     let first = "20260815050037";
     let sent = at("2026-08-14 22:00:37");
     t.add(read(&one(first)), 1);
     let link = |_: &str| Some(first.to_string());
-    let made = t.prepare(None, true, link, sent).unwrap();
+    let made = t.prepare(None, true, &[], link, sent).unwrap();
     assert_eq!(made.until, sent + DAY);
     let again = |changed, id: &str, now| {
-        t.prepare(Some(&made), changed, |_| Some(id.into()), now)
+        t.prepare(Some(&made), changed, &[], |_| Some(id.into()), now)
             .is_some()
     };
     assert!(!again(false, first, sent + HOUR));
@@ -249,6 +256,16 @@ fn the_prepared_answer_is_made_again_only_when_needed() {
         "the quake got its lasting id"
     );
     assert!(again(false, first, sent + DAY), "the 24 hours are over");
+}
+
+#[test]
+fn an_answer_stored_before_there_were_open_gauges_is_made_again() {
+    let made = filled().prepare(None, true, &[], |_| None, now()).unwrap();
+    let mut stored = serde_json::to_value(&made).unwrap();
+    assert!(serde_json::from_value::<Prepared>(stored.clone()).is_ok());
+    let quakes = stored.as_object_mut().unwrap().remove("quakes").unwrap();
+    stored["links"] = quakes;
+    assert!(serde_json::from_value::<Prepared>(stored).is_err());
 }
 
 #[test]
@@ -485,7 +502,7 @@ fn a_live_warning_reaches_the_quake_and_ends_with_it() {
             version,
         );
         let made = t
-            .prepare(None, true, |id| catalog.id_of(id).cloned(), now)
+            .prepare(None, true, &[], |id| catalog.id_of(id).cloned(), now)
             .unwrap();
         let answer: Value = serde_json::from_str(&made.body).unwrap();
         (outcome, changed, answer["events"][0].clone())

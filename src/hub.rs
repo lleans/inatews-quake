@@ -19,21 +19,24 @@ use worker::{
 use crate::catalog::{AlertSource, Archived, Catalog, Outcome, QuakeSource, is_tsunami, newest_first};
 use crate::error::ApiError;
 use crate::feeds::{self, AlertRecord, Bad};
+use crate::gauges::Gauge;
 use crate::history::History;
 use crate::limit::{self, MAX_CLIENTS, MAX_HELD, MAX_PER_ADDRESS, client_key};
 use crate::model::{
     Alert, Arrivals, ArrivalsState, ChangeKind, Health, HistoryQuake, LiveMessage, Quake, QuakeList,
-    SourceState, StationList,
+    SourceState,
 };
-use crate::positions::corrected;
 use crate::route::{self, Route};
-use crate::schedule::{ACTIVE_EVERY, Feed, Pace, Poller};
+use crate::schedule::{ACTIVE_EVERY, Feed, List, Pace, Poller};
+use crate::seismographs::World;
+use crate::stations::Stations;
 use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND, parse_wib_id};
 use crate::tsunami::{Message, Prepared, Tsunamis, Warning};
 use crate::upstream::{self, Polled};
-use crate::watch::Watchdog;
+use crate::watch::{Watchdog, fingerprint};
 use crate::{detail, files, gfz, month, picture, respond};
 
+mod lists;
 mod watchdog;
 
 /// Stored as strings of at most this many characters: one storage value has a size limit.
@@ -45,7 +48,10 @@ const MAX_GFZ: usize = 4;
 
 const KEY_POLLER: &str = "poller";
 const KEY_CATALOG: &str = "catalog";
-const KEY_STATIONS: &str = "stations";
+const KEY_STATIONS: &str = "station-sources";
+const KEY_STATIONS_ANSWER: &str = "stations";
+const KEY_WORLD: &str = "seismographs";
+const KEY_GAUGES: &str = "gauges";
 const KEY_HISTORY: &str = "history";
 const KEY_HISTORY_ANSWER: &str = "history-answer-2";
 /// The first one, with BMKG's own distances. It was never longer than one chunk.
@@ -107,13 +113,19 @@ struct Hub {
     poller: RefCell<Option<Poller>>,
     poller_saved: Cell<Ms>,
     catalog: RefCell<Option<Catalog>>,
-    stations: RefCell<Option<Rc<str>>>,
+    /// BMKG's stations: what each source says, and the finished answer.
+    stations: RefCell<Option<Stations>>,
+    stations_answer: RefCell<Option<Rc<str>>>,
+    /// The world's seismographs that are open to all.
+    world: RefCell<Option<World>>,
     history: RefCell<Option<History>>,
     /// The finished answer, and what the quake list said about its quakes when it was made.
     history_answer: RefCell<Option<Rc<str>>>,
     history_known: RefCell<Option<BTreeMap<String, HistoryQuake>>>,
     tsunamis: RefCell<Option<Tsunamis>>,
     tsunamis_answer: RefCell<Option<Rc<Prepared>>>,
+    /// The world's tide gauges that are open to all. Loaded with the tsunamis.
+    gauges: RefCell<Vec<Gauge>>,
     details: RefCell<HashMap<String, Kept>>,
     /// Work in progress by name, so that a thousand readers of one quake cause one round of requests.
     jobs: RefCell<HashMap<String, Job>>,
@@ -149,11 +161,14 @@ impl DurableObject for QuakeHub {
                 poller_saved: Cell::new(0),
                 catalog: RefCell::default(),
                 stations: RefCell::default(),
+                stations_answer: RefCell::default(),
+                world: RefCell::default(),
                 history: RefCell::default(),
                 history_answer: RefCell::default(),
                 history_known: RefCell::default(),
                 tsunamis: RefCell::default(),
                 tsunamis_answer: RefCell::default(),
+                gauges: RefCell::default(),
                 details: RefCell::default(),
                 jobs: RefCell::default(),
                 told: Cell::new(None),
@@ -174,6 +189,7 @@ impl DurableObject for QuakeHub {
             Err(error) => return respond::error(error),
         };
         self.hub.keep_polling().await?;
+        let known = req.headers().get("If-None-Match")?;
         let answer = match route {
             Route::Live => return self.hub.connect(&req).await,
             Route::Picture(id) => return self.hub.picture(&id).await,
@@ -183,14 +199,16 @@ impl DurableObject for QuakeHub {
             Route::Quakes { hours, min_mag } => self.hub.list(hours, min_mag).await,
             Route::Quake(id) => self.hub.detail(&id).await,
             Route::Arrivals(id) => self.hub.arrivals(&id).await,
-            Route::Stations => self.hub.station_list().await,
+            Route::Stations => {
+                return match self.hub.station_list().await {
+                    Ok(body) => respond::json_if_changed(&body, fingerprint(&body), known.as_deref()),
+                    Err(error) => respond::error(error),
+                };
+            }
             Route::StationHistory => self.hub.station_history().await,
             Route::Tsunamis => {
                 return match self.hub.tsunami_list().await {
-                    Ok(answer) => {
-                        let known = req.headers().get("If-None-Match")?;
-                        respond::json_if_changed(&answer.body, answer.made, known.as_deref())
-                    }
+                    Ok(answer) => respond::json_if_changed(&answer.body, answer.made, known.as_deref()),
                     Err(error) => respond::error(error),
                 };
             }
@@ -221,6 +239,9 @@ impl DurableObject for QuakeHub {
                 self.hub
                     .start("lists".into(), async move { hub.look_for_lists().await }),
             );
+        }
+        if let Err(why) = self.hub.look_elsewhere().await {
+            worker::console_error!("lists: {why}");
         }
         Response::empty()
     }
@@ -323,8 +344,8 @@ impl Hub {
         while let Some((feed, answer)) = answers.next().await {
             match answer {
                 Ok(Polled::Unchanged) => self.with_poller(|p| p.answered(feed, crate::now())),
-                Ok(Polled::New { body, etag, version }) => match self.receive(feed, &body, version).await? {
-                    Ok(()) => {
+                Ok(Polled::New { body, etag, version }) => match self.receive(feed, &body, version).await {
+                    Ok(Ok(())) => {
                         changed = true;
                         self.with_poller(|p| {
                             p.answered(feed, crate::now());
@@ -333,7 +354,10 @@ impl Hub {
                             }
                         });
                     }
-                    Err(bad) => worker::console_warn!("{}: {bad:?}, {} bytes", feed.file(), body.len()),
+                    Ok(Err(bad)) => worker::console_warn!("{}: {bad:?}, {} bytes", feed.file(), body.len()),
+                    // the quakes that are still on their way go on without it, and it stays unread
+                    Err(why) if feed == Feed::Stations => worker::console_error!("{}: {why}", feed.file()),
+                    Err(why) => return Err(why),
                 },
                 Err(why) => worker::console_warn!("{}: {why}", feed.file()),
             }
@@ -350,9 +374,7 @@ impl Hub {
         }
         // while pages are connected this object stays in memory, so saving once a minute is enough
         if changed || pace != Pace::Active || now - self.poller_saved.get() >= MINUTE {
-            let text = self.with_poller(|p| serde_json::to_string(p))?;
-            self.state.storage().put(KEY_POLLER, text).await?;
-            self.poller_saved.set(now);
+            self.save_poller().await?;
         }
         Ok(())
     }
@@ -368,15 +390,14 @@ impl Hub {
             return Ok(Ok(())); // an outdated copy; what we have is newer
         }
         if feed == Feed::Stations {
-            return Ok(match feeds::stations(body) {
-                Ok(stations) => {
-                    let text = serde_json::to_string(&StationList { stations })?;
-                    *self.stations.borrow_mut() = Some(text.as_str().into());
-                    self.state.storage().put(KEY_STATIONS, text).await?;
-                    Ok(())
-                }
-                Err(bad) => Err(bad),
-            });
+            self.load_stations().await?;
+            let renewed = feeds::stations(body)
+                .and_then(|list| self.with_stations(|s| s.renew_file(list, version / 1000)));
+            if renewed.is_ok() {
+                self.save_stations().await?;
+                self.prepare_stations().await?;
+            }
+            return Ok(renewed);
         }
         if feed == Feed::Catalogue {
             return Ok(match feeds::catalogue_ids(body) {
@@ -547,7 +568,8 @@ impl Hub {
             self.save_history().await?;
         }
         if changed {
-            self.prepare_history(true).await?;
+            // a list can also name a new station, or put one right
+            self.prepare_stations().await?;
         }
         let next = if failed {
             now + MINUTE
@@ -569,6 +591,7 @@ impl Hub {
         if !new_list && self.history_known.borrow().as_ref() == Some(&known) {
             return Ok(());
         }
+        self.load_stations().await?;
         let mut archived = BTreeMap::new();
         for id in self.with_history(|h| h.list_ids()) {
             if !known.contains_key(&id)
@@ -580,7 +603,8 @@ impl Hub {
         // looked up again, as the polling may have gone on meanwhile; no await from here to the result
         let known = self.listed_history();
         archived.extend(known.clone());
-        let answer = self.with_history(|h| h.answer(&archived, crate::now()));
+        let stations = self.known_stations();
+        let answer = self.with_history(|h| h.answer(&archived, &stations, crate::now()));
         let text = serde_json::to_string(&answer)?;
         *self.history_answer.borrow_mut() = Some(text.as_str().into());
         *self.history_known.borrow_mut() = Some(known);
@@ -634,7 +658,7 @@ impl Hub {
             .tsunamis
             .borrow()
             .as_ref()
-            .and_then(|t| t.prepare(old.as_deref(), changed, quake_id, now));
+            .and_then(|t| t.prepare(old.as_deref(), changed, &self.gauges.borrow(), quake_id, now));
         let made = new.is_some();
         if let Some(answer) = new {
             *self.tsunamis_answer.borrow_mut() = Some(Rc::new(answer));
@@ -675,11 +699,16 @@ impl Hub {
             Some(text) => Some(serde_json::from_str(&text)?),
             None => None,
         };
+        let gauges = self.load_chunks(KEY_GAUGES).await?;
         if self.tsunamis.borrow().is_some() {
             return Ok(()); // someone else was faster
         }
         if stored.is_none() {
             self.with_poller(|p| p.forget(Feed::Tsunami));
+        }
+        match gauges.and_then(|text| serde_json::from_str(&text).ok()) {
+            Some(gauges) => *self.gauges.borrow_mut() = gauges,
+            None => self.with_poller(|p| p.forget_list(List::Gauges, crate::now())),
         }
         let answer = answer.and_then(|text| serde_json::from_str(&text).ok());
         *self.tsunamis_answer.borrow_mut() = answer.map(Rc::new);
@@ -855,19 +884,16 @@ impl Hub {
         let health = Health {
             ok: source.state == SourceState::Ok,
             source,
+            lists: self.with_poller(|p| p.lists()),
             clients: self.state.get_websockets().len(),
             seq: self.with_catalog(|c| c.seq()),
         };
         answer(&health, 0)
     }
 
-    async fn station_list(self: &Rc<Self>) -> std::result::Result<Answer, ApiError> {
+    async fn station_list(self: &Rc<Self>) -> std::result::Result<Rc<str>, ApiError> {
         self.ready().await?;
-        let body = self.stations.borrow().clone().ok_or(ApiError::NoData)?;
-        Ok(Answer {
-            body,
-            max_age: 86_400,
-        })
+        self.stations_answer.borrow().clone().ok_or(ApiError::NoData)
     }
 
     async fn find(self: &Rc<Self>, id: &str) -> std::result::Result<(Quake, Vec<Alert>), ApiError> {
@@ -902,9 +928,15 @@ impl Hub {
         self.start(name, async move {
             let (id, version, age) = (quake.id.clone(), quake.updated_at, now - quake.time);
             let files = detail::fetch(&quake).await;
-            let keep = detail::keep_for(age, files.incomplete);
+            if let Err(why) = hub.load_world().await {
+                // the quake goes on without them
+                worker::console_error!("seismographs: {why}");
+            }
+            let around = hub.with_world(|w| w.near(&quake, &hub.known_stations(), crate::now()));
+            let detail = detail::assemble(quake, alerts, files, around);
+            let keep = detail::keep_for(age, detail.incomplete);
             // a page asks again when it hears of a revision or a withdrawal: then no browser may answer with its own copy
-            let answer = answer(&detail::assemble(quake, alerts, files), 0)?;
+            let answer = answer(&detail, 0)?;
             let mut details = hub.details.borrow_mut();
             if details.len() >= MAX_DETAILS {
                 details.retain(|_, kept| kept.until > now);
@@ -983,19 +1015,13 @@ impl Hub {
     }
 
     async fn ask_gfz(&self, quake: &Quake) -> Arrivals {
-        let known: Vec<String> = self
-            .stations
-            .borrow()
-            .as_deref()
-            .and_then(|text| serde_json::from_str::<StationList>(text).ok())
-            .map(|list| list.stations.into_iter().map(|s| s.code).collect())
-            .unwrap_or_default();
+        let known = self.known_stations();
         if known.is_empty() {
             return Arrivals::empty(ArrivalsState::Error); // cannot tell which picks are BMKG's
         }
         match upstream::gfz(&gfz::query_url(quake.time, quake.lat, quake.lon)).await {
             Ok(None) => Arrivals::empty(ArrivalsState::None),
-            Ok(Some(xml)) => gfz::arrivals(&xml, quake.time, |code| known.iter().any(|k| k == code))
+            Ok(Some(xml)) => gfz::arrivals(&xml, quake.time, |code| known.iter().any(|s| s.code == code))
                 .unwrap_or_else(|| Arrivals::empty(ArrivalsState::Error)),
             Err(why) => {
                 worker::console_warn!("gfz: {why}");
@@ -1025,17 +1051,10 @@ impl Hub {
         Ok(())
     }
 
-    async fn load_stations(&self) -> Result<()> {
-        if self.stations.borrow().is_none() {
-            let text: Option<String> = self.state.storage().get(KEY_STATIONS).await?;
-            if let Some(text) = text {
-                // corrected again: BMKG's file rarely changes, so this copy can be older than a correction
-                let mut list: StationList = serde_json::from_str(&text)?;
-                list.stations = list.stations.into_iter().map(corrected).collect();
-                let text = serde_json::to_string(&list)?;
-                self.stations.borrow_mut().get_or_insert_with(|| text.into());
-            }
-        }
+    async fn save_poller(&self) -> Result<()> {
+        let text = self.with_poller(|p| serde_json::to_string(p))?;
+        self.state.storage().put(KEY_POLLER, text).await?;
+        self.poller_saved.set(crate::now());
         Ok(())
     }
 
@@ -1050,7 +1069,7 @@ impl Hub {
                 worker::console_error!("the stored catalogue is unreadable; starting again");
             }
             // the etags belong to the catalogue: without it, every file is needed again
-            *self.poller.borrow_mut() = Some(Poller::default());
+            self.with_poller(Poller::forget_all);
         }
         self.catalog
             .borrow_mut()

@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::feeds::{AlertRecord, Inner};
 use crate::model::{Alert, ChangeKind, PlaceLang, Quake, Tsunami};
-use crate::parse::distance_km;
 use crate::time::{DAY, HOUR, MINUTE, Ms};
+use crate::towns::km;
 
 /// Two records are the same quake within these limits. BMKG's own pairs are 0 to 7 s and up to 28 km apart;
 /// the margin is for early, badly located versions. Not more time than that: a first tsunami warning can come before
@@ -561,7 +561,7 @@ pub fn gap_within(a: &impl Placed, b: &impl Placed, max_time: Ms, max_km: f64) -
     if dt > max_time {
         return None;
     }
-    let km = distance_km(lat1, lon1, lat2, lon2);
+    let km = km((lat1, lon1), (lat2, lon2));
     (km <= max_km).then_some(dt as f64 / 1000.0 + km / 20.0)
 }
 

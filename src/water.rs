@@ -110,18 +110,23 @@ const WIDER: f64 = 1.1;
 const SAME: f32 = 0.25;
 const LEAST_SHARED: u32 = 20;
 
+/// Red, green, blue and cover of each pixel of a picture that has this width and height.
+pub fn unpack(png: &[u8], size: (usize, usize)) -> Option<Vec<u8>> {
+    // the size stands at a fixed place; a huge picture is not even unpacked
+    let side = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?) as usize);
+    if (side(16)?, side(20)?) != size {
+        return None;
+    }
+    Some(Pixmap::decode_png(png).ok()?.take())
+}
+
 struct Picture {
     data: Vec<u8>,
 }
 
 impl Picture {
     fn decode(png: &[u8]) -> Option<Self> {
-        // the size stands at a fixed place; a huge picture is not even unpacked
-        let side = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?) as usize);
-        if (side(16)?, side(20)?) != (WIDTH, HEIGHT) {
-            return None;
-        }
-        let data = Pixmap::decode_png(png).ok()?.take();
+        let data = unpack(png, (WIDTH, HEIGHT))?;
         Some(Self { data })
     }
 

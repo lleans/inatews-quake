@@ -54,9 +54,9 @@ async function stop() {
 }
 
 const utc = (ms) => new Date(ms).toISOString().slice(0, 23).replace('T', ' ');
-const entry = (id, mag, lon = '129.1', minutesAgo = 2) => ({
+const entry = (id, mag, lon = '129.1', minutesAgo = 2, depth = 10) => ({
   type: 'Feature',
-  properties: { id, time: utc(Date.now() - minutesAgo * 60e3), mag: String(mag), place: 'Banda Sea', fase: '12', status: 'A', depth: '10.000000' },
+  properties: { id, time: utc(Date.now() - minutesAgo * 60e3), mag: String(mag), place: 'Banda Sea', fase: '12', status: 'A', depth: depth.toFixed(6) },
   geometry: { type: 'Point', coordinates: [lon, '-7.3', 1] },
 });
 const newest = (...features) => put('lastQL.json', { type: 'FeatureCollection', features });
@@ -141,28 +141,28 @@ try {
   console.log('an alert');
   const mine = '{ "alert": "{{ alert }}", "text": {{ place | json }}, "mag": {{ mag }}, "event": "{{ event }}", "picture": "{{ picture }}", "url": "{{ url }}", "warning": "{% if tsunami %}{{ tsunami.headline }}{% endif %}", "felt": [{% for f in felt %}"{{ f.place }}"{% if not loop.last %},{% endif %}{% endfor %}] }';
   const hook = (id, name, template = mine) => ({ id: `hook000${id}`, address: `https://hook.test/hook/${name}`, template });
-  const alert = (hooks, more = {}) => ({ name: 'Banda', area: { kind: 'box', west: 125, south: -10, east: 132, north: -4 }, minMag: 4, on: true, hooks, ...more });
+  const alert = (hooks, more = {}) => ({ name: 'Banda', area: { kind: 'box', west: 125, south: -10, east: 132, north: -4 }, minMag: 4, maxDepth: 100, on: true, hooks, ...more });
   const save = (body, id = 'alert001') => ask('PUT', `/v1/watchdog/${id}`, body);
   const refused = await Promise.all([alert([1, 2, 3, 4].map((n) => hook(n, 'a'))), alert([]), alert([{ ...hook(1, 'a'), address: 'http://hook.test/a' }]),
-    alert([hook(1, 'a', '{% for %}')]), alert([hook(1, 'a', 'not json')])].map((b) => save(b)));
-  check('more than 3 webhooks, none, http and mistakes are refused', refused.every((r) => r.status === 422), refused.map((r) => `${r.status} ${r.json.error.message}`).join(' | '));
+    alert([hook(1, 'a', '{% for %}')]), alert([hook(1, 'a', 'not json')]), alert([hook(1, 'a')], { maxDepth: 0 })].map((b) => save(b)));
+  check('more than 3 webhooks, none, http, mistakes and a depth of 0 are refused', refused.every((r) => r.status === 422), refused.map((r) => `${r.status} ${r.json.error.message}`).join(' | '));
   const saved = await save(alert([hook(1, 'fine'), hook(2, 'shaky'), hook(3, 'gone')]));
-  check('it is stored, and no address comes back', saved.status === 200 && saved.json.alerts.length === 1 && !saved.text.includes('hook.test/hook'), saved.json.alerts?.[0]?.hooks[0].address);
+  check('it is stored, and no address comes back', saved.status === 200 && saved.json.alerts.length === 1 && saved.json.alerts[0].maxDepth === 100 && !saved.text.includes('hook.test/hook'), saved.json.alerts?.[0]?.hooks[0].address);
   // a second one for the same area, at Discord
   const discord = (n, query = '') => ({ id: `hook002${n}`, address: `https://discord.com/api/webhooks/${n}/secret-${n}${query}`, template: empty.json.presets.find((p) => p.name === 'Discord').text });
   await save(alert([discord(1), discord(2, '?thread_id=9')]), 'alert002');
   const before = (await (await fetch(`${FAKE}/requests`)).json())['lastQL.json'];
-  // meanwhile, two that must not be told
+  // meanwhile, three that must not be told
   await quake('bmg2027wfar', 6, '100.1');
   await sleep(15000);
-  await quake('bmg2027wlow', 3.7);
+  await newest(entry('bmg2027wlow', 3.7), entry('bmg2027wdep', 6, '129.1', 2, 150));
   await sleep(15000);
   const polls = (await (await fetch(`${FAKE}/requests`)).json())['lastQL.json'] - before;
   await quake('bmg2027wlow', 3.9); // only its first value would have counted from below the minimum
   await sleep(12000);
   check('BMKG is asked every 10 s with nobody watching', polls >= 2 && polls <= 4, `${polls} in 30 s`);
   const known = (await ask('GET', '/v1/quakes', null, '')).json.quakes.map((q) => q.id);
-  check('one from before, outside the area or too small: silent', ['bmg2027wold', 'bmg2027wfar', 'bmg2027wlow'].every((id) => known.includes(id))
+  check('one from before, outside the area, too small or too deep: silent', ['bmg2027wold', 'bmg2027wfar', 'bmg2027wlow', 'bmg2027wdep'].every((id) => known.includes(id))
     && (await posts('hook/fine')).length === 0 && (await posts('upload')).length === 0);
 
   console.log('a quake');

@@ -1,5 +1,7 @@
 //! Turning results into HTTP answers with the same headers everywhere.
 
+use std::fmt::Display;
+
 use worker::{Headers, Response, Result};
 
 use crate::error::ApiError;
@@ -37,7 +39,7 @@ pub fn json(body: &str, max_age: u32) -> Result<Response> {
 
 /// For an answer that must never be outdated but rarely changes: browsers keep it and ask each time whether it
 /// still holds. `known` is their `If-None-Match`; when it names this `version`, the answer goes without a body.
-pub fn json_if_changed(body: &str, version: i64, known: Option<&str>) -> Result<Response> {
+pub fn json_if_changed(body: &str, version: impl Display, known: Option<&str>) -> Result<Response> {
     let etag = format!("\"{version}\"");
     let headers = headers("no-cache")?;
     headers.set("ETag", &etag)?;

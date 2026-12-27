@@ -123,6 +123,9 @@ pub struct Watch {
     pub name: String,
     pub area: Area,
     pub min_mag: f64,
+    /// In km. None: any depth.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_depth: Option<f64>,
     pub on: bool,
     pub hooks: Vec<Hook>,
     /// Quakes first seen before this are no news to it: it was made, moved or switched on then. A warning in force is.
@@ -136,6 +139,12 @@ impl Watch {
         let below = if quake.revised { 0.0 } else { EARLY + 1e-9 };
         quake.mag.is_some_and(|m| m >= self.min_mag - below)
     }
+
+    /// Whether the quake is shallow enough. One without a depth counts, as it could be shallow.
+    fn reaches(&self, quake: &Quake) -> bool {
+        self.max_depth
+            .is_none_or(|max| quake.depth.is_none_or(|depth| depth <= max))
+    }
 }
 
 /// What the owner sends to make or change an alert.
@@ -145,6 +154,7 @@ pub struct Wanted {
     name: String,
     area: Area,
     min_mag: f64,
+    max_depth: Option<f64>,
     on: bool,
     hooks: Vec<WantedHook>,
 }
@@ -376,6 +386,9 @@ impl Watchdog {
         if !(0.0..=10.0).contains(&wanted.min_mag) {
             return Err("Magnitude must be 0 to 10.".into());
         }
+        if wanted.max_depth.is_some_and(|d| !(1.0..=1000.0).contains(&d)) {
+            return Err("Maximum depth must be 1 to 1000 km.".into());
+        }
         if !(1..=MAX_HOOKS).contains(&wanted.hooks.len()) {
             return Err(format!("1 to {MAX_HOOKS} webhooks required."));
         }
@@ -416,6 +429,7 @@ impl Watchdog {
             since: old.as_ref().filter(same).map_or(now, |w| w.since),
             area: wanted.area,
             min_mag: wanted.min_mag,
+            max_depth: wanted.max_depth,
             on: wanted.on,
             hooks,
         };
@@ -492,10 +506,11 @@ impl Watchdog {
                     }
                     None => {
                         let age = now - quake.time;
+                        // a warning in force is told at any depth
                         let new = if in_force(quake, warned.as_ref()) {
                             age <= TSUNAMI_RECENT
                         } else {
-                            age <= RECENT && quake.first_seen >= watch.since
+                            age <= RECENT && quake.first_seen >= watch.since && watch.reaches(quake)
                         };
                         if !new || !watch.takes(quake) || !watch.area.contains((quake.lat, quake.lon)) {
                             continue;
@@ -692,7 +707,8 @@ impl Watchdog {
             .iter()
             .map(|w| {
                 json!({
-                    "id": w.id, "name": w.name, "area": w.area, "minMag": w.min_mag, "on": w.on,
+                    "id": w.id, "name": w.name, "area": w.area, "minMag": w.min_mag,
+                    "maxDepth": w.max_depth, "on": w.on,
                     "hooks": w.hooks.iter().map(hook).collect::<Vec<_>>(),
                 })
             })

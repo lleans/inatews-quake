@@ -454,6 +454,7 @@ dependencies = [
 name = "quake-api"
 version = "1.0.0"
 dependencies = [
+ "flate2",
  "futures-util",
  "roxmltree",
  "serde",

@@ -1,4 +1,5 @@
-//! Requests to BMKG's bucket and GFZ. Only fixed file names and checked ids ever reach an address.
+//! Requests to BMKG's bucket, GFZ and the services with lists of stations. Only fixed file names and checked ids ever
+//! reach an address.
 
 use std::cell::Cell;
 use std::time::Duration;
@@ -11,7 +12,9 @@ use worker::{
 };
 
 use crate::discord::{self, Webhook};
-use crate::time::{Ms, SECOND};
+use crate::registry;
+use crate::stations::Entries;
+use crate::time::{MINUTE, Ms, SECOND};
 
 /// `BMKG_BASE` is read when compiling, for tests against a stand-in server. A deployed Worker has no switch.
 const BUCKET: &str = match option_env!("BMKG_BASE") {
@@ -112,6 +115,16 @@ fn too_large() -> worker::Error {
     worker::Error::RustError("file is unexpectedly large".into())
 }
 
+/// Not every failure is a fault: a service can also turn us away.
+fn failure(status: u16) -> worker::Error {
+    let refused = if matches!(status, 403 | 429) {
+        "refused, "
+    } else {
+        ""
+    };
+    worker::Error::RustError(format!("{refused}status {status}"))
+}
+
 /// All of `chunks`, stopping as soon as they pass `max` bytes.
 async fn capped(
     mut chunks: impl Stream<Item = worker::Result<Vec<u8>>> + Unpin,
@@ -139,7 +152,7 @@ pub async fn poll(file: &str, etag: Option<&str>, timeout: Ms) -> Result<Polled,
                 return Ok(Polled::Unchanged);
             }
             if status != 200 {
-                return Err(worker::Error::RustError(format!("status {status}")));
+                return Err(failure(status));
             }
             let etag = response.headers().get("etag")?;
             let version = version(&response)?;
@@ -175,7 +188,7 @@ pub async fn get_with_version(path: &str) -> Result<Option<(Vec<u8>, i64)>, Stri
                 Ok((!body.is_empty()).then_some((body, version)))
             }
             403 | 404 => Ok(None),
-            status => Err(worker::Error::RustError(format!("status {status}"))),
+            status => Err(failure(status)),
         },
     )
     .await
@@ -233,9 +246,82 @@ pub async fn gfz(url: &str) -> Result<Option<String>, String> {
         async |response: Response| match response.status_code() {
             204 => Ok(None),
             200 => Ok(Some(String::from_utf8_lossy(&body(response).await?).into_owned())),
-            status => Err(worker::Error::RustError(format!("status {status}"))),
+            status => Err(failure(status)),
         },
     )
+    .await
+}
+
+/// The services with lists of stations. With `LISTS_BASE`, for tests, all of them are the stand-in server.
+pub const ISC: &str = elsewhere("https://www.isc.ac.uk");
+pub const EARTHSCOPE: &str = elsewhere("https://service.earthscope.org");
+pub const EARTHSCOPE_LIVE: &str = elsewhere("https://rtserve.earthscope.org");
+pub const IOC: &str = elsewhere("https://www.ioc-sealevelmonitoring.org");
+
+const fn elsewhere(host: &'static str) -> &'static str {
+    match option_env!("LISTS_BASE") {
+        Some(test_server) => test_server,
+        None => host,
+    }
+}
+
+/// EarthScope takes 15 s to count its data.
+const LIST_TIMEOUT: Ms = MINUTE;
+/// A Worker sends none by itself, and some servers refuse that.
+const AGENT: &str = "earthquake-alert/1.0";
+
+/// Asks for a list of another service. `read` gets a good answer, or one that says "unchanged".
+async fn ask<T>(
+    url: &str,
+    etag: Option<&str>,
+    read: impl AsyncFnOnce(Response) -> worker::Result<T>,
+) -> Result<T, String> {
+    let build = || {
+        let headers = Headers::new();
+        headers.set("User-Agent", AGENT)?;
+        if let Some(etag) = etag {
+            headers.set("If-None-Match", etag)?;
+        }
+        let mut init = RequestInit::new();
+        init.with_headers(headers).with_cache(CacheMode::NoStore);
+        Request::new_with_init(url, &init)
+    };
+    let request = build().map_err(|e: worker::Error| e.to_string())?;
+    run(request, LIST_TIMEOUT, async |response: Response| {
+        match response.status_code() {
+            200 | 304 => read(response).await,
+            status => Err(failure(status)),
+        }
+    })
+    .await
+}
+
+pub async fn list(url: &str) -> Result<Vec<u8>, String> {
+    ask(url, None, body).await
+}
+
+/// ISC's registry, read while it arrives, with its etag. None when it has not changed.
+pub async fn registry(etag: Option<&str>) -> Result<Option<(Entries, Option<String>)>, String> {
+    let url = format!("{ISC}/registries/download/station_csv.zip");
+    ask(&url, etag, async |mut response: Response| {
+        if response.status_code() == 304 {
+            return Ok(None);
+        }
+        let etag = response.headers().get("etag")?;
+        let mut reader = registry::Reader::new(crate::now());
+        let mut size = 0;
+        let bad = |bad, size| worker::Error::RustError(format!("{bad:?}, {size} bytes"));
+        let mut pieces = response.stream()?;
+        while let Some(piece) = pieces.next().await {
+            let piece = piece?;
+            size += piece.len() as u64;
+            if size > MAX_BYTES {
+                return Err(too_large());
+            }
+            reader.read(&piece).map_err(|why| bad(why, size))?;
+        }
+        Ok(Some((reader.finish().map_err(|why| bad(why, size))?, etag)))
+    })
     .await
 }
 
@@ -248,8 +334,7 @@ fn with_body(
 ) -> worker::Result<Request> {
     let headers = Headers::new();
     headers.set("Content-Type", kind)?;
-    // a Worker sends none by itself, and some servers refuse that
-    headers.set("User-Agent", "earthquake-alert/1.0")?;
+    headers.set("User-Agent", AGENT)?;
     let mut init = RequestInit::new();
     init.with_method(method)
         .with_headers(headers)
@@ -332,7 +417,7 @@ pub async fn upload(name: &str, png: &[u8]) -> Result<String, String> {
     let answer = run(request, 20 * SECOND, async |response: Response| {
         match response.status_code() {
             200 => body(response).await,
-            status => Err(worker::Error::RustError(format!("status {status}"))),
+            status => Err(failure(status)),
         }
     })
     .await?;
@@ -386,6 +471,20 @@ mod tests {
         }
         assert_eq!(uploaded(b"<html>"), None);
         assert_eq!(uploaded(br#"{"success":false}"#), None);
+    }
+
+    #[test]
+    fn a_refused_request_is_told_from_a_failure() {
+        let said = [403, 429, 404, 500].map(|status| failure(status).to_string());
+        assert_eq!(
+            said,
+            [
+                "refused, status 403",
+                "refused, status 429",
+                "status 404",
+                "status 500"
+            ]
+        );
     }
 
     #[test]

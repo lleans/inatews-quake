@@ -1,4 +1,4 @@
-// End-to-end checks of the built Worker against fake-bmkg.mjs. Started by `test.sh live`, takes about 7 minutes.
+// End-to-end checks of the built Worker against fake-bmkg.mjs. Started by `test.sh live`, takes about 8 minutes.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -15,12 +15,17 @@ const get = async (path) => {
 const put = (name, value) => fetch(`${BMKG}/${name}`, { method: 'PUT', body: typeof value === 'string' ? value : JSON.stringify(value) });
 const mode = (name) => fetch(`${BMKG}/mode/${name}`);
 const requests = async () => (await fetch(`${BMKG}/requests`)).json();
+const lists = async (what = '') => (await fetch(`${BMKG}/lists${what}`)).text();
+const until = async (test, seconds) => {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(500)) if (await test()) return true;
+  return false;
+};
 
 let worker;
+let log = '';
 async function start() {
   worker = spawn('npx', ['wrangler', 'dev', '--ip', '127.0.0.1', '--port', '8790', '--persist-to', '/tmp/fake-state',
     '--show-interactive-dev-session=false'], { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-  let log = '';
   for (const stream of [worker.stdout, worker.stderr]) stream.on('data', (d) => { log += d; });
   for (let i = 0; i < 300; i += 1) {
     await sleep(1000);
@@ -77,6 +82,8 @@ try {
   await start();
   const first = await get('/v1/quakes');
   check('the week is served', first.body.quakes.length > 1000, `${first.body.quakes.length} quakes`);
+  const hasty = (await get('/v1/quakes/bmg2026yrvr')).body;
+  check('before the seismographs are known, a quake says that something is missing', hasty.incomplete === true && !('seismographs' in hasty) && hasty.revisions.length === 38);
 
   const early = await get('/v1/station-history');
   check('the station history is not empty while it fills', early.status === 503 || early.body.quakes.length > 0, String(early.status));
@@ -105,6 +112,27 @@ try {
   page.ws.send('ping');
   check('ping is answered', Boolean(await page.next((m) => m === 'pong', 3)));
 
+  console.log('the lists of other services');
+  const listed = async () => (await get('/v1/health')).body.lists;
+  const times = async () => Object.entries(await listed()).map(([name, at]) => `${name} ${at?.slice(11, 19)}`).join(', ');
+  check('all come soon after the first start', await until(async () => Object.values(await listed()).every(Boolean), 60), await times());
+  const stations = async (known) => {
+    const res = await fetch(`${API}/v1/stations`, { headers: known ? { 'If-None-Match': known } : {} });
+    const text = await res.text();
+    return { status: res.status, etag: res.headers.get('etag'), cache: res.headers.get('cache-control'), text, by: new Map(text ? JSON.parse(text).stations.map((s) => [s.code, s]) : []) };
+  };
+  const all = await stations();
+  check('BMKG\'s stations are put together from its file, its lists and the registry', all.by.size > 500 && all.by.get('CGJI').lat === -6.6134
+    && all.by.get('TOTSI').name === 'TOTSI' && all.by.get('SKSI').lat > 3 && all.by.has('LTSM'), `${all.by.size} stations`);
+  const unchanged = await stations(`W/${all.etag}`);
+  check('an unchanged list of them costs no body', all.cache === 'no-cache' && unchanged.status === 304 && unchanged.text === '', String(unchanged.status));
+  const around = async () => (await get('/v1/quakes/bmg2027tstc')).body.seismographs;
+  const near = await around();
+  const giving = near.stations.filter((s) => s.publicData);
+  check('a quake has the open seismographs around it, and nearer ones that give nothing', giving.length === 16 && near.stations.length === 19
+    && giving.every((s) => s.code.includes('.') && 'location' in s), near.stations.map((s) => (s.publicData ? '' : '-') + s.code).join(' '));
+  check('and credits their networks', giving.every((s) => near.networks[s.code.split('.')[0]]?.name) && near.networks.AU.doi.startsWith('10.'));
+
   console.log('arrival times');
   const arrivals = async (id) => JSON.stringify((await get(`/v1/quakes/${id}/arrivals`)).body);
   const gone = await arrivals('bmg2027tstf');
@@ -114,8 +142,8 @@ try {
   await put('fdsnws/event/1/query', `<q:quakeml xmlns="http://quakeml.org/xmlns/bed/1.2" xmlns:q="http://quakeml.org/xmlns/quakeml/1.2"><eventParameters>
     <event publicID="smi:gfz/gfz2027test"><pick publicID="p1">${second(20)}<waveformID networkCode="GE" stationCode="MMRI"/></pick>
     <origin>${second(0)}<arrival><pickID>p1</pickID><phase>P</phase></arrival></origin></event></eventParameters></q:quakeml>`);
-  const times = await arrivals('bmg2027tstc');
-  check('GFZ has one of a station', times.includes('"found"') && times.includes('"MMRI"'), times);
+  const picks = await arrivals('bmg2027tstc');
+  check('GFZ has one of a station', picks.includes('"found"') && picks.includes('"MMRI"'), picks);
 
   console.log('one round of requests for many readers');
   const before = await requests();
@@ -173,12 +201,33 @@ try {
   check('four lists of one quake count once', past?.quakes[1].time.startsWith('2026-08-14T21:58:24') && past.quakes.length === 2);
   const old = asked.filter(([name]) => name < '202610');
   check('every old id is asked for once', old.length > 20 && old.every(([, n]) => n === 1), `${old.length} old ids, ${asked.length} in all`);
+
+  console.log('the other services fail in every way, while all of the following goes on');
+  // what may change meanwhile is left out: the stations that a new list of BMKG brings below
+  const held = async () => ({
+    stations: JSON.stringify([...(await stations()).by.values()].filter((s) => !['NEWI', 'RTJN'].includes(s.code))), around: JSON.stringify(await around()), read: await listed(),
+  });
+  const good = await held();
+  const [kinds, sources] = [['down', 'refused', 'rubbish', 'empty', 'third', 'cut'], ['registry', 'stations', 'streams', 'gauges']];
+  const since = Date.now();
+  const trouble = (async () => {
+    await lists('/hang');
+    await sleep(30e3);
+    for (const kind of kinds) { // each until all have been asked for
+      await lists(`/${kind}`);
+      await until(async () => { const calls = JSON.parse(await lists())[kind]; return sources.every((name) => calls?.[name]); }, 150);
+    }
+  })();
+
+  console.log('a new quake with a new station');
   const wib = new Date(Date.now() - 1800e3 + 7 * 3600e3).toISOString();
   const wibId = wib.slice(0, 19).replace(/\D/g, '');
   const months = 'Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember'.split(' ');
   const sample = readFileSync(new URL('../samples/20261208080640_stationlist_MMI.txt', import.meta.url), 'latin1');
+  const row = (code, name, lat, lon) => `| 34| ${code} | ${name} | ${lat} | ${lon} | 60.00 | II | 0.1 | 0.1 | 0.1 | |\n`;
   await put(`${wibId}_rev/stationlist_MMI.txt`, sample.replace(/Gempabumi .*? WIB/,
-    `Gempabumi ${wib.slice(8, 10)} ${months[wib.slice(5, 7) - 1]} ${wib.slice(0, 4)}, jam ${wib.slice(11, 19)} WIB`));
+    `Gempabumi ${wib.slice(8, 10)} ${months[wib.slice(5, 7) - 1]} ${wib.slice(0, 4)}, jam ${wib.slice(11, 19)} WIB`)
+    .replace(/\| 33\|.*\n/, (last) => last + row('NEWI', 'Stasiun Baru (BMKG)', '-8.1', '116.9') + row('RTJN', 'Kantor BPBD Kota Probolinggo', '-7.55', '112.23')));
   const alert = JSON.parse(readFileSync(new URL('../samples/datagempa.json', import.meta.url)));
   Object.assign(alert.info, {
     eventid: wibId, date: `${wib.slice(8, 10)}-${wib.slice(5, 7)}-${wib.slice(2, 4)}`, time: `${wib.slice(11, 19)} WIB`,
@@ -188,6 +237,9 @@ try {
   const grown = await history((h) => h.quakes.length === 3, 30);
   const latest = grown?.quakes[0];
   check('a new quake with a list joins', latest?.open === true, JSON.stringify(latest));
+  const { status: newer, by: joined } = await stations(all.etag);
+  check('its new station is in the list at once', newer === 200 && joined.get('NEWI')?.name === 'Stasiun Baru (BMKG)' && !joined.get('NEWI').doubtful);
+  check('one whose place cannot be right is marked, in the history too', joined.get('RTJN')?.doubtful === true && grown?.stations.RTJN.doubtful === true && !('doubtful' in grown.stations.NEWI));
   check('open ids can be opened, others cannot', (await Promise.all((grown?.quakes ?? []).map(async (q) =>
     ((await get(`/v1/quakes/${q.id}`)).status === 200) === q.open))).every(Boolean));
 
@@ -198,6 +250,8 @@ try {
     return { status: res.status, etag: res.headers.get('etag'), cache: res.headers.get('cache-control'), text, events: text ? JSON.parse(text).events : [] };
   };
   const quiet = await tsunamis();
+  const gauges = (list) => list.events.map((e) => e.openGauges.map((g) => `${g.code}:${g.sensors[0]}`).join(' '));
+  check('with gauges anyone can read', gauges(quiet)[0] === 'lemba:rad' && gauges(quiet)[1].includes('bitu:rad'), gauges(quiet).join(' | '));
   check('five past events, all ended', quiet.events.length === 5 && quiet.events.every((e) => e.state === 'ended' && e.quakeId), quiet.events.map((e) => e.messages.length).join(' '));
   const same = await tsunamis(`W/${quiet.etag}`);
   check('an unchanged list costs no body', quiet.cache === 'no-cache' && same.status === 304 && same.text === '', `${same.status}`);
@@ -244,6 +298,10 @@ try {
   check('ok once it can be read again', Boolean(await page.next((m) => m.type === 'status' && m.source.state === 'ok', 12)));
   page.messages.length = 0;
 
+  const polls = JSON.parse(await (await fetch(`${BMKG}/polls`)).text()).filter((t) => t > hello.at);
+  const gaps = polls.slice(1).map((t, i) => t - polls[i]);
+  check('BMKG was asked every 5 s all the time', gaps.length > 40 && Math.max(...gaps) < 6500, `${gaps.length} times, at most ${Math.max(...gaps)} ms apart`);
+
   console.log('BMKG sends rubbish, then nothing, then an error');
   const count = (await get('/v1/quakes')).body.quakes.length;
   await mode('rubbish');
@@ -253,7 +311,7 @@ try {
   const askedGfz = await gfz();
   const page1 = [await arrivals('bmg2027tstd'), await arrivals('bmg2027tstc')];
   check('a page of GFZ that is no answer is an error, not "none"', page1[0].includes('"error"'), page1[0]);
-  check('and the times it gave before stay', page1[1] === times && await gfz() === askedGfz + 2, page1[1]);
+  check('and the times it gave before stay', page1[1] === picks && await gfz() === askedGfz + 2, page1[1]);
   await mode('hang');
   await sleep(6000);
   const slow = await get('/v1/quakes');
@@ -266,7 +324,7 @@ try {
   const partial = await get('/v1/quakes/bmg2027tstc');
   check('a detail without files says it is incomplete', partial.status === 200 && partial.body.incomplete === true);
   check('GFZ failing is an error, not "none"', (await arrivals('bmg2027tste')).includes('"error"'));
-  check('and again the times stay', await arrivals('bmg2027tstc') === times && await gfz() === askedGfz + 4);
+  check('and again the times stay', await arrivals('bmg2027tstc') === picks && await gfz() === askedGfz + 4);
 
   console.log('restart while BMKG is down');
   const kept = (await get('/v1/quakes')).body;
@@ -285,6 +343,22 @@ try {
   await put('lastQL.json', collection([feature('bmg2027tstz', 1, 4)]));
   const m = await again.next((x) => x.quake?.id === 'bmg2027tstz');
   check('and hears of the next quake', m?.kind === 'new' && m.seq === back.seq + 1, `${m ? m.at - t : '-'} ms`);
+
+  console.log('after all that the other services did');
+  await trouble;
+  const [calls, still, measured] = [JSON.parse(await lists()), await held(), gauges(await tsunamis())];
+  check('each of them failed in each way', kinds.every((kind) => sources.every((name) => calls[kind]?.[name])), JSON.stringify(calls));
+  check('no list and no answer lost anything', still.stations === good.stations && still.around === good.around && measured.slice(1).join() === gauges(quiet).join(),
+    `${still.stations === good.stations} ${still.around === good.around} ${measured.join(' | ')}`);
+  check('health tells how old each is', ['registry', 'seismographs', 'gauges'].every((name) => Date.parse(still.read[name]) < since + 5e3), JSON.stringify(still.read));
+  check('a refused request is told from a broken list', /Registry: refused, status 429/.test(log) && /Seismographs: status 503/.test(log) && /Gauges: Unreadable, \d+ bytes/.test(log) && /Seismographs: Shrunk/.test(log));
+  const freed = Date.now();
+  await lists('/partly');
+  check('stations without their networks and measurements count as read, and come again after a day, not a week',
+    await until(async () => JSON.parse(await lists()).partly?.stations >= 2, 60) && Date.parse((await listed()).seismographs) > Date.now() - 60e3 && /but for one part: status 503/.test(log));
+  await lists('/ok');
+  check('all come again', await until(async () => Object.entries(await listed()).every(([name, at]) => name === 'stations' || Date.parse(at) > freed), 90), await times());
+  check('the registry is not sent again while it is the same', JSON.parse(await lists()).unchanged?.registry >= 1);
 
   console.log('abuse');
   again.ws.send('hello?');

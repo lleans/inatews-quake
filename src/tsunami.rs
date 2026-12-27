@@ -8,12 +8,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Placed, closes, gap_within};
 use crate::feeds::AlertRecord;
+use crate::gauges::{self, Gauge};
 use crate::model::{
     PlaceLang, TsunamiEvent, TsunamiGauge, TsunamiLevel, TsunamiList, TsunamiMaps, TsunamiMessage,
     TsunamiState, TsunamiZone,
 };
-use crate::parse::{distance_km, non_empty, num, round, squeeze};
+use crate::parse::{non_empty, num, on_earth, squeeze};
 use crate::time::{DAY, MINUTE, Ms, parse_wib, parse_wib_id};
+use crate::towns::km;
 use crate::upstream::url;
 
 /// Messages are about the same quake within these limits. BMKG's revisions so far moved the origin by up to 2 s and
@@ -94,14 +96,13 @@ const BIAK_HARBOUR: (f64, f64) = (-1.186, 136.076);
 const BIAK_MAX_KM: f64 = 100.0;
 
 /// The position of a gauge, put right where BMKG's is known to be wrong. A plausible one is never touched.
-fn in_place(name: &str, lat: f64, lon: f64) -> (f64, f64) {
+fn in_place(name: &str, at: (f64, f64)) -> (f64, f64) {
     // BMKG also writes names as "MANADO,INDONESIA"
     let place = name.split(',').next().unwrap_or(name).trim();
-    let (harbour_lat, harbour_lon) = BIAK_HARBOUR;
-    if place.eq_ignore_ascii_case("BIAK") && distance_km(lat, lon, harbour_lat, harbour_lon) > BIAK_MAX_KM {
+    if place.eq_ignore_ascii_case("BIAK") && km(at, BIAK_HARBOUR) > BIAK_MAX_KM {
         BIAK_HARBOUR
     } else {
-        (lat, lon)
+        at
     }
 }
 
@@ -109,15 +110,12 @@ fn gauge(field: impl Fn(&str) -> String) -> Option<TsunamiGauge> {
     let (lat, lon) = (num(&field("loclatitude"))?, num(&field("loclongitude"))?);
     // whole messages have the two swapped; in Indonesia that is always plain to see
     let (lat, lon) = if lat.abs() > 90.0 { (lon, lat) } else { (lat, lon) };
-    if lat.abs() > 90.0 || lon.abs() > 180.0 {
-        return None;
-    }
     let name = non_empty(squeeze(&field("location")))?;
-    let (lat, lon) = in_place(&name, lat, lon);
+    let (lat, lon) = in_place(&name, on_earth(lat, lon, 3)?);
     Some(TsunamiGauge {
         name,
-        lat: round(lat, 3),
-        lon: round(lon, 3),
+        lat,
+        lon,
         height: num(&field("height")).filter(|h| (0.0..=100.0).contains(h))?,
         at: parse_wib(&field("date"), &field("time")),
     })
@@ -260,8 +258,9 @@ pub struct Prepared {
     pub made: Ms,
     /// When a state in it runs out.
     pub until: Ms,
-    /// The quake of each event, in the order of `Tsunamis::events`.
-    links: Vec<Option<String>>,
+    /// The quake of each event, in the order of `Tsunamis::events`. An answer stored before there were `openGauges` has
+    /// this under another name. So it cannot be read, and is made again.
+    quakes: Vec<Option<String>>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -355,22 +354,23 @@ impl Tsunamis {
         Some(Warned::new(event, early.or_else(|| warnings().next())?))
     }
 
-    /// Makes the answer again if a message changed, a quake has another id now, or a state ran out. None: `old` still
-    /// holds, or no message was ever read, and an empty answer would say "there was no tsunami".
+    /// Makes the answer again if a message or the list of `gauges` changed, a quake has another id now, or a state ran
+    /// out. None: `old` still holds, or no message was ever read, and an empty answer would say "there was no tsunami".
     /// `quake_id` turns an alert id into what `/v1/quakes/{id}` can open.
     pub fn prepare(
         &self,
         old: Option<&Prepared>,
         changed: bool,
+        gauges: &[Gauge],
         quake_id: impl Fn(&str) -> Option<String>,
         now: Ms,
     ) -> Option<Prepared> {
-        let links: Vec<Option<String>> = self
+        let quakes: Vec<Option<String>> = self
             .events
             .iter()
             .map(|e| e.messages.keys().rev().find_map(|id| quake_id(id)))
             .collect();
-        let holds = old.is_some_and(|p| !changed && now < p.until && p.links == links);
+        let holds = old.is_some_and(|p| !changed && now < p.until && p.quakes == quakes);
         if holds || self.events.is_empty() {
             return None;
         }
@@ -378,9 +378,10 @@ impl Tsunamis {
         let mut events: Vec<TsunamiEvent> = self
             .events
             .iter()
-            .zip(&links)
+            .zip(&quakes)
             .filter_map(|(event, quake_id)| {
                 let newest = event.newest_first().next()?;
+                let measured = event.newest_first().flat_map(|m| &m.message.gauges);
                 Some(TsunamiEvent {
                     id: &event.id,
                     quake_id: quake_id.as_deref(),
@@ -393,6 +394,7 @@ impl Tsunamis {
                     place: &newest.place,
                     place_lang: PlaceLang::Id,
                     messages: event.newest_first().map(|m| &m.message).collect(),
+                    open_gauges: gauges::around(gauges, newest, measured.map(|g| (g.lat, g.lon)), now),
                 })
             })
             .collect();
@@ -405,7 +407,7 @@ impl Tsunamis {
             body: body.ok()?,
             made: now,
             until,
-            links,
+            quakes,
         })
     }
 }

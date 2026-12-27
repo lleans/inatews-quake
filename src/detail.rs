@@ -4,7 +4,7 @@ use futures_util::future::join_all;
 
 use crate::catalog::gap;
 use crate::files;
-use crate::model::{Alert, DetailImage, Quake, QuakeDetail, Revision};
+use crate::model::{Alert, DetailImage, Quake, QuakeDetail, Revision, Seismographs};
 use crate::narrative;
 use crate::time::{DAY, HOUR, MINUTE, Ms, SECOND};
 use crate::upstream::{self, Got};
@@ -51,7 +51,13 @@ fn is_about(quake: &Quake, revisions: &[Revision]) -> bool {
     })
 }
 
-pub fn assemble(mut quake: Quake, alerts: Vec<Alert>, mut files: Files) -> QuakeDetail {
+/// `around` are the seismographs near the quake, None while it is not known which there are.
+pub fn assemble(
+    mut quake: Quake,
+    alerts: Vec<Alert>,
+    mut files: Files,
+    around: Option<Seismographs>,
+) -> QuakeDetail {
     let read = |body: &Option<Vec<u8>>| body.clone().unwrap_or_default();
     let mut revisions = files::revisions(&read(&files.history));
     if !is_about(&quake, &revisions) {
@@ -74,7 +80,8 @@ pub fn assemble(mut quake: Quake, alerts: Vec<Alert>, mut files: Files) -> Quake
         tensor: files::moment_tensor(&read(&files.tensor)),
         images: files.images,
         narrative_html: narrative::sanitise(&String::from_utf8_lossy(&read(&files.narrative))),
-        incomplete: files.incomplete,
+        incomplete: files.incomplete || around.is_none(),
+        seismographs: around,
         quake,
         alerts,
     }
@@ -222,7 +229,8 @@ mod tests {
 
     fn check(id: &str, files: Files, fixture: &str) -> serde_json::Value {
         let (q, alerts) = quake(id);
-        let mut got = serde_json::to_value(assemble(q, alerts, files)).unwrap();
+        let mut got =
+            serde_json::to_value(assemble(q, alerts, files, Some(Seismographs::default()))).unwrap();
         let mut expected: serde_json::Value = serde_json::from_str(fixture).unwrap();
         for ours in ["firstSeen", "updatedAt"] {
             got["quake"][ours].take();
@@ -231,6 +239,9 @@ mod tests {
         // checked against the live bucket, not here
         got["images"].take();
         expected["images"].take();
+        // checked in seismographs.rs
+        got["seismographs"].take();
+        expected["seismographs"].take();
         // entities are written differently: "&deg;" here, "°" in the fixture
         let html = |v: &mut serde_json::Value| {
             v["narrativeHtml"]
@@ -283,7 +294,7 @@ mod tests {
                 images: vec![image("shakemap"), image("tensor")],
                 ..Files::default()
             };
-            let d = assemble(q, alerts, files);
+            let d = assemble(q, alerts, files, None);
             (d.revisions.len(), d.tensor.is_some(), d.images.len())
         };
         // an M2.9 in the Flores Sea; its file is about the M4.6 off Java, 8 seconds later and the next in the list
@@ -314,7 +325,7 @@ mod tests {
                 images: vec![image],
                 ..Files::default()
             };
-            let d = assemble(q, alerts, files);
+            let d = assemble(q, alerts, files, None);
             (d.revisions.len(), d.tensor.is_some(), d.images.len())
         };
         let right = include_bytes!("../tests/samples/mt.bmg2026yrvr.txt");
@@ -342,14 +353,14 @@ mod tests {
         for (lat, lon, riung) in [(-8.41, 121.39, 40.1), (-8.33, 121.32, 34.2)] {
             (q.lat, q.lon) = (lat, lon);
             let known = [(id.to_string(), q.clone().into())].into();
-            let past = serde_json::to_value(history.answer(&known, 0)).unwrap();
+            let past = serde_json::to_value(history.answer(&known, &[], 0)).unwrap();
             let past = |code: &str| &past["stations"][code]["readings"][0]["km"];
             assert_eq!(*past("RNFM"), riung);
             let files = Files {
                 stations: Some(list.to_vec()),
                 ..Files::default()
             };
-            let here = serde_json::to_value(assemble(q.clone(), alerts.clone(), files)).unwrap();
+            let here = serde_json::to_value(assemble(q.clone(), alerts.clone(), files, None)).unwrap();
             let stations = here["shaking"].as_array().unwrap();
             assert_eq!(stations.len(), 56);
             for s in stations {
@@ -371,11 +382,24 @@ mod tests {
                 focal: Some(focal),
                 ..Files::default()
             },
+            None,
         );
         assert_eq!(
             (d.quake.id.as_str(), d.quake.bmg_id.as_deref()),
             ("20261208080640", Some("bmg2026pwtr"))
         );
+    }
+
+    #[test]
+    fn an_answer_without_the_seismographs_is_not_complete() {
+        let got = |around| {
+            let (q, alerts) = quake("bmg2026yrvr");
+            serde_json::to_value(assemble(q, alerts, Files::default(), around)).unwrap()
+        };
+        let early = got(None);
+        assert!(early["incomplete"] == true && early.get("seismographs").is_none());
+        let known = got(Some(Seismographs::default()));
+        assert!(known.get("incomplete").is_none() && known["seismographs"]["stations"].is_array());
     }
 
     #[test]
